@@ -1,0 +1,46 @@
+# Déploiement sur un VPS : application, PostgreSQL et Caddy (HTTPS automatique).
+#   cp .env.example .env   # puis renseigner les valeurs
+#   docker compose up -d --build
+#   docker compose run --rm -e INIT_MOT_DE_PASSE='...' app init --eglise "..." --code ... --identifiant admin --nom "..."
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mangasoavina
+      POSTGRES_USER: mangasoavina
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mangasoavina"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://mangasoavina:${POSTGRES_PASSWORD}@db/mangasoavina
+      COOKIE_SECURE: "true"
+      RUST_LOG: info
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAINE: ${DOMAINE:?définir DOMAINE dans .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

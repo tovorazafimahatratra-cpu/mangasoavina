@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titre %}{% if famille_id.is_some() %}{{ ctx.tr.t("famille-modifier") }}{% else %}{{ ctx.tr.t("famille-nouvelle") }}{% endif %}{% endblock %}
+{% block contenu %}
+<h1>{% if famille_id.is_some() %}{{ ctx.tr.t("famille-modifier") }}{% else %}{{ ctx.tr.t("famille-nouvelle") }}{% endif %}</h1>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+<form class="carte" method="post" action="{% if let Some(id) = famille_id %}/familles/{{ id }}{% else %}/familles{% endif %}">
+  <label for="nom_usuel">{{ ctx.tr.t("champ-nom-famille") }}</label>
+  <input id="nom_usuel" name="nom_usuel" value="{{ form.nom_usuel }}" required autofocus autocapitalize="characters">
+  <p class="aide">{{ ctx.tr.t("aide-nom-famille") }}</p>
+
+  {% if famille_id.is_none() %}
+  <label for="apv_id">{{ ctx.tr.t("champ-apv") }}</label>
+  <select id="apv_id" name="apv_id" required>
+    <option value="">—</option>
+    {% for a in apvs %}
+    <option value="{{ a.id }}" {% if form.apv_id == a.id.to_string() %}selected{% endif %}>{{ a.quartier_nom }} / {{ a.nom }}</option>
+    {% endfor %}
+  </select>
+  {% else %}
+  <input type="hidden" name="version" value="{{ form.version }}">
+  {% endif %}
+
+  <label for="repere_adresse">{{ ctx.tr.t("champ-repere-adresse") }}</label>
+  <input id="repere_adresse" name="repere_adresse" value="{{ form.repere_adresse }}">
+  <p class="aide">{{ ctx.tr.t("aide-repere-adresse") }}</p>
+
+  <label for="telephone">{{ ctx.tr.t("champ-telephone") }}</label>
+  <input id="telephone" name="telephone" type="tel" inputmode="tel" value="{{ form.telephone }}">
+
+  <div class="actions">
+    <button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button>
+    <a class="bouton secondaire" href="{% if let Some(id) = famille_id %}/familles/{{ id }}{% else %}/familles{% endif %}">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+{% endblock %}

@@ -1,3 +1,77 @@
 # Mangasoavina
 
-Gestion des membres de la paroisse (recensement, familles, sacrements).
+Gestion des membres d'une paroisse catholique : Église → Quartier → APV → Famille → Personnes,
+avec l'historique des rattachements, les décès et départs, et les sacrements reçus.
+Interface bilingue malgache / français, pensée pour la saisie du recensement sur tablette.
+
+Stack : Rust (Axum, SQLx, Askama), PostgreSQL 16, pages rendues côté serveur avec htmx,
+installable comme application (PWA). Voir le document d'architecture du projet.
+
+## Phase 1 : contenu
+
+- **Comptes et rôles** : administrateur, prêtre, secrétariat, responsable de quartier, responsable d'APV.
+  Chaque compte a un périmètre (église, quartier ou APV) appliqué côté serveur à toutes les lectures et écritures.
+- **Sécurité** : mots de passe Argon2id (12 caractères au moins), sessions stockées en base,
+  cookie `HttpOnly` + `SameSite=Strict` + `Secure`, expiration après 30 minutes d'inactivité,
+  blocage 15 minutes après 5 échecs, contrôle d'origine des requêtes d'écriture (CSRF),
+  en-têtes de sécurité (CSP stricte, `X-Frame-Options`…), journal d'audit (création, modification,
+  consultation de fiche, connexion).
+- **Territoire** : saisie des quartiers et APV par l'administrateur.
+- **Recensement** : création de famille, ajout des membres (rôle, sexe, date de naissance…),
+  détection des doublons (nom sans accents + date de naissance), rattachement d'une personne déjà
+  enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
+  historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
+  (une fiche modifiée entre-temps n'est jamais écrasée).
+- **Sacrements** : référentiel bilingue en base, saisie des sacrements reçus (date, paroisse,
+  officiant, n° de registre). Réservé au prêtre, au secrétariat et à l'administrateur.
+- **Tableau de bord** : avancement du recensement par APV (familles, familles vérifiées, personnes, hommes / femmes).
+- **Bilinguisme** : textes dans `locales/fr/main.ftl` et `locales/mg/main.ftl` (format Fluent).
+  Chaque utilisateur choisit sa langue ; un test vérifie que les deux fichiers ont les mêmes clés.
+
+Prévu ensuite : statistiques détaillées et exports (fin de phase 1), hors-ligne du recensement
+(phase 2), certificats (phase 3), double facteur et code PIN tablette.
+
+## Développement
+
+Prérequis : Rust stable, PostgreSQL 16 avec les extensions `unaccent` et `pg_trgm` (paquet `postgresql-contrib`).
+
+```sh
+createdb mangasoavina
+export DATABASE_URL=postgres://localhost/mangasoavina
+export COOKIE_SECURE=false            # pas de HTTPS en local
+# Église et premier administrateur (les migrations s'appliquent automatiquement)
+cargo run -- init --eglise "Paroisse Mangasoavina" --code MGS --identifiant admin --nom "Administrateur"
+cargo run -- serve                    # http://localhost:8080
+```
+
+Tests (unitaires et de bout en bout ; chaque test crée sa propre base temporaire) :
+
+```sh
+DATABASE_URL=postgres://localhost/postgres cargo test
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+```
+
+Organisation du code :
+
+| Fichier | Rôle |
+|---|---|
+| `migrations/` | Schéma PostgreSQL (SQLx, appliqué au démarrage) |
+| `src/auth.rs` | Connexion, sessions, droits par rôle, protection CSRF |
+| `src/perimetre.rs` | Filtrage par périmètre (quartier, APV) |
+| `src/familles.rs`, `src/personnes.rs` | Saisie du recensement et sacrements |
+| `src/territoire.rs`, `src/utilisateurs.rs` | Administration |
+| `src/i18n.rs`, `locales/` | Traductions Fluent fr / mg |
+| `templates/` | Gabarits HTML Askama |
+| `static/` | CSS, htmx, service worker (intégrés au binaire) |
+
+## Déploiement
+
+Un VPS avec Docker : `cp .env.example .env`, renseigner `POSTGRES_PASSWORD` et `DOMAINE`, puis
+`docker compose up -d --build`. Caddy obtient le certificat HTTPS. Initialiser ensuite :
+
+```sh
+docker compose run --rm -e INIT_MOT_DE_PASSE='…' app init --eglise "…" --code … --identifiant admin --nom "…"
+```
+
+Variables : `DATABASE_URL` (obligatoire), `ADRESSE_ECOUTE` (`0.0.0.0:8080`), `COOKIE_SECURE` (`true`),
+`SESSION_INACTIVITE_MINUTES` (`30`), `RUST_LOG`, `LOG_JSON`.

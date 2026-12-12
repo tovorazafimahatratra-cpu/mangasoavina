@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("utilisateur-nouveau") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("utilisateur-nouveau") }}</h1>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+<form class="carte" method="post" action="/utilisateurs">
+  <label for="nom_complet">{{ ctx.tr.t("utilisateur-nom-complet") }}</label>
+  <input id="nom_complet" name="nom_complet" value="{{ form.nom_complet }}" required>
+  <label for="identifiant">{{ ctx.tr.t("connexion-identifiant") }}</label>
+  <input id="identifiant" name="identifiant" value="{{ form.identifiant }}" autocapitalize="none" autocomplete="off" required>
+  <label for="role">{{ ctx.tr.t("utilisateur-role") }}</label>
+  <select id="role" name="role" required>
+    {% for r in roles %}<option value="{{ r.code() }}" {% if form.role == r.code() %}selected{% endif %}>{{ ctx.tr.role_utilisateur(r) }}</option>{% endfor %}
+  </select>
+  <div data-pour-role="resp_quartier">
+    <label for="quartier_id">{{ ctx.tr.t("champ-quartier") }}</label>
+    <select id="quartier_id" name="quartier_id">
+      <option value="">—</option>
+      {% for q in quartiers %}<option value="{{ q.id }}" {% if form.quartier_id == q.id.to_string() %}selected{% endif %}>{{ q.nom }}</option>{% endfor %}
+    </select>
+  </div>
+  <div data-pour-role="resp_apv">
+    <label for="apv_id">{{ ctx.tr.t("champ-apv") }}</label>
+    <select id="apv_id" name="apv_id">
+      <option value="">—</option>
+      {% for a in apvs %}<option value="{{ a.id }}" {% if form.apv_id == a.id.to_string() %}selected{% endif %}>{{ a.quartier_nom }} / {{ a.nom }}</option>{% endfor %}
+    </select>
+  </div>
+  <label>{{ ctx.tr.t("utilisateur-langue") }}</label>
+  <div class="choix">
+    <label><input type="radio" name="langue" value="mg" {% if form.langue != "fr" %}checked{% endif %}> Malagasy</label>
+    <label><input type="radio" name="langue" value="fr" {% if form.langue == "fr" %}checked{% endif %}> Français</label>
+  </div>
+  <label for="mot_de_passe">{{ ctx.tr.t("utilisateur-mot-de-passe-initial") }}</label>
+  <input id="mot_de_passe" name="mot_de_passe" type="password" minlength="12" autocomplete="new-password" required>
+  <p class="aide">{{ ctx.tr.t1("aide-mot-de-passe", "n", 12) }}</p>
+  <div class="actions">
+    <button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button>
+    <a class="bouton secondaire" href="/utilisateurs">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+{% endblock %}

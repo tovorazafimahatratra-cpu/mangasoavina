@@ -1,0 +1,14 @@
+{
+  "name": "Mangasoavina",
+  "short_name": "Mangasoavina",
+  "description": "Fitantanana ny mpino / Gestion des membres de la paroisse",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#1d4e89",
+  "icons": [
+    { "src": "/static/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
