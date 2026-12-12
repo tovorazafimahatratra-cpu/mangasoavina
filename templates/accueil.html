@@ -9,7 +9,7 @@
   <div class="chiffre"><strong>{{ totaux.hommes }} / {{ totaux.femmes }}</strong><span>{{ ctx.tr.t("accueil-hommes-femmes") }}</span></div>
 </div>
 {% if ctx.peut_ecrire_recensement() %}
-<div class="actions"><a class="bouton" href="/familles/nouvelle">{{ ctx.tr.t("famille-nouvelle") }}</a></div>
+<div class="actions"><a class="bouton" href="/recensement/nouveau">{{ ctx.tr.t("famille-nouvelle") }}</a></div>
 {% endif %}
 
 <h2>{{ ctx.tr.t("accueil-par-apv") }}</h2>

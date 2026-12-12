@@ -21,7 +21,7 @@
   {% endif %}
   <noscript><button class="bouton secondaire">{{ ctx.tr.t("action-rechercher") }}</button></noscript>
   {% if ctx.peut_ecrire_recensement() %}
-  <a class="bouton" href="/familles/nouvelle{% if !filtre.apv.is_empty() %}?apv={{ filtre.apv }}{% endif %}">{{ ctx.tr.t("famille-nouvelle") }}</a>
+  <a class="bouton" href="/recensement/nouveau{% if !filtre.apv.is_empty() %}?apv={{ filtre.apv }}{% endif %}">{{ ctx.tr.t("famille-nouvelle") }}</a>
   {% endif %}
 </form>
 <p id="chargement" class="htmx-indicator meta">…</p>

@@ -50,6 +50,11 @@ impl Ctx {
             .as_ref()
             .is_some_and(|u| u.peut_ecrire_sacrements())
     }
+
+    /// Ajout de sacrements : registre (prêtre, secrétariat) ou déclaration (recensement).
+    pub fn peut_ajouter_sacrements(&self) -> bool {
+        self.peut_ecrire_sacrements() || self.peut_ecrire_recensement()
+    }
 }
 
 pub fn html<T: Template>(page: T) -> Resultat<Response> {

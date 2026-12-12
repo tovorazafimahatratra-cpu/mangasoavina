@@ -84,3 +84,20 @@ details summary { cursor: pointer; font-weight: 600; min-height: 36px; display: 
 .carte > :last-child { margin-bottom: 0; }
 .actions + details, table + details, .defile + details { margin-top: 1rem; }
 main .lien-bouton { color: var(--rouge); min-height: 36px; }
+/* Questionnaire de recensement */
+fieldset.sacrements { border: 1px solid var(--bord); border-radius: var(--rayon); padding: .4rem 1rem 1rem; margin: 1.2rem 0 0; }
+fieldset.sacrements legend { font-weight: 700; padding: 0 .4rem; }
+.sacrement { border-top: 1px solid var(--bord); padding: .5rem 0; }
+.sacrement:first-of-type { border-top: 0; }
+label.case { display: flex; align-items: center; gap: .7rem; font-weight: 600; margin: 0; min-height: 48px; cursor: pointer; }
+label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
+.details-sacrement { display: none; gap: .5rem; padding: 0 0 .4rem 2.3rem; }
+.sacrement:has(input[type=checkbox]:checked) .details-sacrement { display: flex; flex-wrap: wrap; }
+.details-sacrement input { flex: 1 1 180px; width: auto; }
+.etapes { list-style: none; display: flex; gap: .3rem; padding: 0; margin: 0 0 1rem; counter-reset: etape; flex-wrap: wrap; }
+.etapes li { flex: 1 1 0; min-width: 90px; font-size: .8rem; color: var(--gris); border-top: 4px solid var(--bord); padding-top: .3rem; }
+.etapes li.faite { border-color: var(--vert); color: var(--vert); }
+.etapes li.courante { border-color: var(--bleu); color: var(--bleu); font-weight: 700; }
+.question { font-size: 1.25rem; }
+.deja { margin: 0 0 1rem; }
+.pastille.declare { background: #fff7e0; color: #7a5a00; }

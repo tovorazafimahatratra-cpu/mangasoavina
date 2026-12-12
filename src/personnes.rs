@@ -6,6 +6,8 @@ use axum::Form;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::NaiveDate;
+use std::collections::HashMap;
+
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -41,21 +43,170 @@ pub struct FormPersonne {
     #[serde(default)]
     pub confirmer_doublon: String,
     #[serde(default)]
-    pub version: i32,
+    pub version: String,
+    /// Autres champs : sacrements cochés (`sac_<code>`, `sacdate_<code>`,
+    /// `sacpar_<code>`) et suite du questionnaire.
+    #[serde(flatten)]
+    pub autres: HashMap<String, String>,
+}
+
+impl FormPersonne {
+    pub fn version(&self) -> i32 {
+        self.version.trim().parse().unwrap_or(0)
+    }
+}
+
+// ---------------------------------------------- Sacrements à cocher
+
+/// Sacrements proposés à la saisie d'une personne selon son rôle.
+pub fn sacrements_pour(role: RoleFamille) -> &'static [&'static str] {
+    match role {
+        RoleFamille::Chef | RoleFamille::Conjoint | RoleFamille::AutreParent => {
+            &["bapteme", "premiere_communion", "confirmation", "mariage"]
+        }
+        RoleFamille::Enfant | RoleFamille::ACharge => {
+            &["bapteme", "premiere_communion", "confirmation"]
+        }
+    }
+}
+
+/// Ligne de la liste « sacrements reçus » d'un formulaire.
+#[derive(Clone)]
+pub struct SacrementCoche {
+    pub code: String,
+    pub libelle_fr: String,
+    pub libelle_mg: String,
+    pub coche: bool,
+    pub date: String,
+    pub paroisse: String,
+}
+
+/// Construit la liste à cocher à partir du référentiel et des valeurs saisies.
+pub async fn sacrements_a_cocher(
+    pool: &sqlx::PgPool,
+    codes: &[&str],
+    form: &FormPersonne,
+) -> Resultat<Vec<SacrementCoche>> {
+    let referentiel = sqlx::query_as::<_, SacrementRef>(
+        "SELECT code, libelle_fr, libelle_mg FROM sacrement WHERE code = ANY($1) ORDER BY ordre",
+    )
+    .bind(codes.iter().map(|c| c.to_string()).collect::<Vec<_>>())
+    .fetch_all(pool)
+    .await?;
+    let champ = |prefixe: &str, code: &str| {
+        form.autres
+            .get(&format!("{prefixe}_{code}"))
+            .cloned()
+            .unwrap_or_default()
+    };
+    Ok(referentiel
+        .into_iter()
+        .map(|r| SacrementCoche {
+            coche: !champ("sac", &r.code).is_empty(),
+            date: champ("sacdate", &r.code),
+            paroisse: champ("sacpar", &r.code),
+            code: r.code,
+            libelle_fr: r.libelle_fr,
+            libelle_mg: r.libelle_mg,
+        })
+        .collect())
+}
+
+/// Sacrement déclaré : code, date et paroisse.
+pub type SacrementDeclare = (String, Option<NaiveDate>, Option<String>);
+
+/// Sacrements cochés, dates vérifiées.
+pub fn sacrements_coches(
+    liste: &[SacrementCoche],
+    tr: &crate::i18n::Tr,
+) -> Result<Vec<SacrementDeclare>, Vec<String>> {
+    let mut erreurs = vec![];
+    let mut coches = vec![];
+    for s in liste.iter().filter(|s| s.coche) {
+        match date(&s.date) {
+            Ok(Some(d)) if d > aujourd_hui() => erreurs.push(tr.t("erreur-date-future")),
+            Ok(d) => coches.push((s.code.clone(), d, texte(&s.paroisse))),
+            Err(_) => erreurs.push(tr.t("erreur-date-invalide")),
+        }
+    }
+    if erreurs.is_empty() {
+        Ok(coches)
+    } else {
+        Err(erreurs)
+    }
+}
+
+/// Crée une personne, son appartenance à la famille et ses sacrements
+/// déclarés, dans la transaction donnée.
+pub async fn inserer_personne(
+    tx: &mut sqlx::PgConnection,
+    u: &Utilisateur,
+    saisie: &Saisie,
+    famille_id: Uuid,
+    role: RoleFamille,
+    sacrements: &[SacrementDeclare],
+) -> Resultat<Uuid> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(id)
+    .bind(&saisie.nom)
+    .bind(&saisie.prenoms)
+    .bind(saisie.sexe)
+    .bind(saisie.date_naissance)
+    .bind(&saisie.confession)
+    .bind(&saisie.telephone)
+    .bind(&saisie.profession)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO appartenance_famille (personne_id, famille_id, role) VALUES ($1, $2, $3)",
+    )
+    .bind(id)
+    .bind(famille_id)
+    .bind(role)
+    .execute(&mut *tx)
+    .await?;
+    for (code, jour, paroisse) in sacrements {
+        sqlx::query(
+            "INSERT INTO sacrement_recu (id, personne_id, sacrement_code, date_reception, paroisse_lieu, source)
+             VALUES ($1, $2, $3, $4, $5, 'declaration')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(id)
+        .bind(code)
+        .bind(jour)
+        .bind(paroisse)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let codes: Vec<&str> = sacrements.iter().map(|s| s.0.as_str()).collect();
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "creation",
+        "personne",
+        Some(id),
+        Some(serde_json::json!({ "famille_id": famille_id, "role": role.code(), "sacrements": codes })),
+    )
+    .await?;
+    Ok(id)
 }
 
 /// Données validées d'une personne.
-struct Saisie {
-    nom: String,
-    prenoms: Option<String>,
-    sexe: Sexe,
-    date_naissance: Option<NaiveDate>,
-    confession: String,
-    telephone: Option<String>,
-    profession: Option<String>,
+pub struct Saisie {
+    pub nom: String,
+    pub prenoms: Option<String>,
+    pub sexe: Sexe,
+    pub date_naissance: Option<NaiveDate>,
+    pub confession: String,
+    pub telephone: Option<String>,
+    pub profession: Option<String>,
 }
 
-fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<String>> {
+pub fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<String>> {
     let mut erreurs = vec![];
     let nom = texte(&form.nom);
     if nom.is_none() {
@@ -94,7 +245,7 @@ fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<Stri
     })
 }
 
-fn role_famille(code: &str) -> Option<RoleFamille> {
+pub fn role_famille(code: &str) -> Option<RoleFamille> {
     RoleFamille::TOUS.iter().copied().find(|r| r.code() == code)
 }
 
@@ -110,7 +261,7 @@ pub struct Doublon {
 
 /// Même nom (sans accents ni casse) et même date de naissance ; sans date,
 /// mêmes nom et prénoms.
-async fn chercher_doublons(etat: &AppState, s: &Saisie) -> Resultat<Vec<Doublon>> {
+pub async fn chercher_doublons(etat: &AppState, s: &Saisie) -> Resultat<Vec<Doublon>> {
     Ok(sqlx::query_as::<_, Doublon>(
         "SELECT p.id, p.nom, p.prenoms, p.date_naissance, f.nom_usuel AS famille
          FROM personne p
@@ -140,7 +291,12 @@ struct PageNouveauMembre {
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
     roles: &'static [RoleFamille],
+    sacrements: Vec<SacrementCoche>,
 }
+
+/// Tous les sacrements du questionnaire ; le gabarit masque le mariage
+/// pour les enfants.
+const SACREMENTS_MEMBRE: &[&str] = &["bapteme", "premiere_communion", "confirmation", "mariage"];
 
 async fn nom_famille(etat: &AppState, id: Uuid) -> Resultat<String> {
     sqlx::query_scalar("SELECT nom_usuel FROM famille WHERE id = $1")
@@ -170,10 +326,15 @@ pub async fn nouveau_membre(
     verifier_famille(&etat.pool, &u, famille_id).await?;
     let famille_nom = nom_famille(&etat, famille_id).await?;
     let form = FormPersonne {
-        nom: famille_nom.to_uppercase(),
+        nom: famille_nom
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_uppercase(),
         role: role_par_defaut(&etat, famille_id).await?.into(),
         ..Default::default()
     };
+    let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
     html(PageNouveauMembre {
         ctx: Ctx::new(&u, "familles"),
         famille_id,
@@ -182,6 +343,7 @@ pub async fn nouveau_membre(
         erreurs: vec![],
         doublons: vec![],
         roles: RoleFamille::TOUS,
+        sacrements,
     })
 }
 
@@ -193,6 +355,7 @@ async fn refaire_membre(
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
 ) -> Resultat<Response> {
+    let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
     html(PageNouveauMembre {
         ctx: Ctx::new(u, "familles"),
         famille_id,
@@ -201,6 +364,7 @@ async fn refaire_membre(
         erreurs,
         doublons,
         roles: RoleFamille::TOUS,
+        sacrements,
     })
 }
 
@@ -214,28 +378,25 @@ pub async fn ajouter_membre(
     verifier_famille(&etat.pool, &u, famille_id).await?;
     let tr = u.tr();
     let role = role_famille(&form.role);
-    let resultat = valider(&form, &tr);
-    let saisie = match (resultat, role) {
-        (Ok(s), Some(_)) => s,
-        (Err(mut e), r) => {
-            if r.is_none() {
-                e.push(tr.t("erreur-role-requis"));
-            }
-            return refaire_membre(&etat, &u, famille_id, form, e, vec![]).await;
-        }
-        (Ok(_), None) => {
-            return refaire_membre(
-                &etat,
-                &u,
-                famille_id,
-                form,
-                vec![tr.t("erreur-role-requis")],
-                vec![],
-            )
-            .await;
-        }
+    let liste = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
+    let mut erreurs = vec![];
+    let saisie = valider(&form, &tr).map_err(|e| erreurs.extend(e)).ok();
+    let sacrements = sacrements_coches(&liste, &tr)
+        .map_err(|e| erreurs.extend(e))
+        .ok();
+    if role.is_none() {
+        erreurs.push(tr.t("erreur-role-requis"));
+    }
+    let (Some(saisie), Some(sacrements), Some(role), true) =
+        (saisie, sacrements, role, erreurs.is_empty())
+    else {
+        return refaire_membre(&etat, &u, famille_id, form, erreurs, vec![]).await;
     };
-    let role = role.unwrap();
+    // Le mariage n'est pas proposé aux enfants.
+    let sacrements: Vec<_> = sacrements
+        .into_iter()
+        .filter(|s| sacrements_pour(role).contains(&s.0.as_str()))
+        .collect();
 
     if form.confirmer_doublon.is_empty() {
         let doublons = chercher_doublons(&etat, &saisie).await?;
@@ -244,39 +405,8 @@ pub async fn ajouter_membre(
         }
     }
 
-    let id = Uuid::now_v7();
     let mut tx = etat.pool.begin().await?;
-    sqlx::query(
-        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-    )
-    .bind(id)
-    .bind(&saisie.nom)
-    .bind(&saisie.prenoms)
-    .bind(saisie.sexe)
-    .bind(saisie.date_naissance)
-    .bind(&saisie.confession)
-    .bind(&saisie.telephone)
-    .bind(&saisie.profession)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO appartenance_famille (personne_id, famille_id, role) VALUES ($1, $2, $3)",
-    )
-    .bind(id)
-    .bind(famille_id)
-    .bind(role)
-    .execute(&mut *tx)
-    .await?;
-    tracer(
-        &mut *tx,
-        Some(u.id),
-        "creation",
-        "personne",
-        Some(id),
-        Some(serde_json::json!({ "famille_id": famille_id, "role": role.code() })),
-    )
-    .await?;
+    inserer_personne(&mut tx, &u, &saisie, famille_id, role, &sacrements).await?;
     tx.commit().await?;
     Ok(Redirect::to(&format!("/familles/{famille_id}")).into_response())
 }
@@ -417,6 +547,7 @@ pub struct SacrementRecu {
     pub paroisse_lieu: Option<String>,
     pub officiant: Option<String>,
     pub numero_registre: Option<String>,
+    pub source: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -472,7 +603,7 @@ pub async fn fiche(
         .map(|a| a.famille_id);
     let sacrements = sqlx::query_as::<_, SacrementRecu>(
         "SELECT sr.id, s.libelle_fr, s.libelle_mg, sr.date_reception, sr.paroisse_lieu,
-                sr.officiant, sr.numero_registre
+                sr.officiant, sr.numero_registre, sr.source
          FROM sacrement_recu sr JOIN sacrement s ON s.code = sr.sacrement_code
          WHERE sr.personne_id = $1 ORDER BY s.ordre, sr.date_reception",
     )
@@ -535,7 +666,7 @@ pub async fn modifier(
         confession: p.confession,
         telephone: p.telephone.unwrap_or_default(),
         profession: p.profession.unwrap_or_default(),
-        version: p.version,
+        version: p.version.to_string(),
         ..Default::default()
     };
     html(PageModifier {
@@ -579,7 +710,7 @@ pub async fn enregistrer(
     .bind(&s.confession)
     .bind(&s.telephone)
     .bind(&s.profession)
-    .bind(form.version)
+    .bind(form.version())
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -709,7 +840,14 @@ pub async fn ajouter_sacrement(
     Path(id): Path<Uuid>,
     Form(f): Form<FormSacrement>,
 ) -> Resultat<Response> {
-    u.exiger(u.peut_ecrire_sacrements())?;
+    // Les registres sont saisis par le prêtre et le secrétariat ; les
+    // responsables du recensement enregistrent ce que la famille déclare.
+    u.exiger(u.peut_ecrire_sacrements() || u.peut_ecrire_recensement())?;
+    let source = if u.peut_ecrire_sacrements() {
+        "registre"
+    } else {
+        "declaration"
+    };
     verifier_personne(&etat.pool, &u, id).await?;
     let jour = date(&f.date_reception).map_err(|_| AppError::Invalide("date".into()))?;
     if jour.is_some_and(|j| j > aujourd_hui()) {
@@ -730,8 +868,8 @@ pub async fn ajouter_sacrement(
     }
     let sid = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO sacrement_recu (id, personne_id, sacrement_code, date_reception, paroisse_lieu, officiant, numero_registre)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO sacrement_recu (id, personne_id, sacrement_code, date_reception, paroisse_lieu, officiant, numero_registre, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(sid)
     .bind(id)
@@ -740,6 +878,7 @@ pub async fn ajouter_sacrement(
     .bind(texte(&f.paroisse_lieu))
     .bind(texte(&f.officiant))
     .bind(texte(&f.numero_registre))
+    .bind(source)
     .execute(&mut *tx)
     .await
     .map_err(|e| match &e {
@@ -752,7 +891,7 @@ pub async fn ajouter_sacrement(
         "creation",
         "sacrement_recu",
         Some(sid),
-        Some(serde_json::json!({ "personne_id": id, "sacrement": f.sacrement_code })),
+        Some(serde_json::json!({ "personne_id": id, "sacrement": f.sacrement_code, "source": source })),
     )
     .await?;
     tx.commit().await?;
@@ -764,14 +903,18 @@ pub async fn supprimer_sacrement(
     u: Utilisateur,
     Path((id, sid)): Path<(Uuid, Uuid)>,
 ) -> Resultat<Response> {
-    u.exiger(u.peut_ecrire_sacrements())?;
+    // Hors prêtre et secrétariat, seuls les sacrements déclarés sont supprimables.
+    u.exiger(u.peut_ecrire_sacrements() || u.peut_ecrire_recensement())?;
+    let registre_autorise = u.peut_ecrire_sacrements();
     verifier_personne(&etat.pool, &u, id).await?;
     let mut tx = etat.pool.begin().await?;
     let code: Option<String> = sqlx::query_scalar(
-        "DELETE FROM sacrement_recu WHERE id = $1 AND personne_id = $2 RETURNING sacrement_code",
+        "DELETE FROM sacrement_recu WHERE id = $1 AND personne_id = $2 AND ($3 OR source = 'declaration')
+         RETURNING sacrement_code",
     )
     .bind(sid)
     .bind(id)
+    .bind(registre_autorise)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(code) = code else {

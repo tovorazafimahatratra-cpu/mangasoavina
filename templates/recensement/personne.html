@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("questionnaire-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("questionnaire-titre") }}{% if !famille_nom.is_empty() %} · {{ famille_nom }}{% endif %}</h1>
+{% include "recensement/etapes.html" %}
+
+{% if !deja.is_empty() %}
+<div class="carte deja">
+  <p class="meta">{{ ctx.tr.t("questionnaire-deja-saisis") }}</p>
+  <ul>{% for m in deja %}<li>{{ m.nom }} {% if let Some(p) = m.prenoms %}{{ p }}{% endif %}
+    <span class="meta">· {{ ctx.tr.role_famille(m.role) }}{% if let Some(a) = m.age() %} · {{ ctx.tr.t1("age-ans", "n", a) }}{% endif %}
+    · {% if m.sacrements_fr.is_empty() %}{{ ctx.tr.t("sacrements-aucun") }}{% else %}{{ m.sacrements(ctx.tr) }}{% endif %}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<form class="carte" method="post" action="{% if let Some(id) = famille_id %}/recensement/{{ id }}/{{ etape }}{% else %}/recensement/nouveau/chef{% endif %}">
+  <p class="question">{% if repetable && !deja.is_empty() %}{{ ctx.tr.t("questionnaire-question-encore") }}{% else %}{{ ctx.tr.t(question) }}{% endif %}</p>
+  {% if famille_id.is_none() %}
+  <input type="hidden" name="foyer_apv" value="{{ foyer.apv }}">
+  <input type="hidden" name="foyer_repere_adresse" value="{{ foyer.repere_adresse }}">
+  <input type="hidden" name="foyer_telephone" value="{{ foyer.telephone }}">
+  {% endif %}
+
+  {% if !doublons.is_empty() %}
+  <div class="avertissement" role="alert">
+    <p><strong>{{ ctx.tr.t("doublon-titre") }}</strong></p>
+    <ul>
+    {% for d in doublons %}
+      <li><a href="/personnes/{{ d.id }}" target="_blank">{{ d.nom }} {% if let Some(p) = d.prenoms %}{{ p }}{% endif %}</a>
+        {% if d.date_naissance.is_some() %} · {{ ctx.tr.date(d.date_naissance) }}{% endif %}
+        {% if let Some(f) = d.famille %} · {{ ctx.tr.t("doublon-famille") }} {{ f }}{% endif %}</li>
+    {% endfor %}
+    </ul>
+    <label class="case"><input type="checkbox" name="confirmer_doublon" value="1" required> {{ ctx.tr.t("doublon-confirmer") }}</label>
+  </div>
+  {% endif %}
+
+  {% if roles.len() > 1 %}
+  <label for="role">{{ ctx.tr.t("champ-role") }}</label>
+  <select id="role" name="role" required>
+    {% for r in roles %}<option value="{{ r.code() }}" {% if form.role == r.code() %}selected{% endif %}>{{ ctx.tr.role_famille(r) }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input type="hidden" name="role" value="{{ form.role }}">
+  {% endif %}
+
+  {% include "personnes/champs.html" %}
+  {% include "personnes/sacrements_coches.html" %}
+
+  <div class="actions">
+    {% if repetable %}
+    <button class="bouton" name="suite" value="encore">{{ ctx.tr.t("questionnaire-enregistrer-autre") }}</button>
+    <button class="bouton secondaire" name="suite" value="suivant">{{ ctx.tr.t("questionnaire-enregistrer-suivant") }}</button>
+    {% else %}
+    <button class="bouton">{{ ctx.tr.t("questionnaire-suivant") }}</button>
+    {% endif %}
+    {% if let Some(id) = famille_id %}
+    <a class="bouton secondaire" href="/recensement/{{ id }}/{{ suivante }}">{% if repetable && !deja.is_empty() %}{{ ctx.tr.t("questionnaire-plus-personne") }}{% else %}{{ ctx.tr.t(etape_passer) }}{% endif %}</a>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

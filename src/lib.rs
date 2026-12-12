@@ -12,6 +12,7 @@ pub mod init;
 pub mod modele;
 pub mod perimetre;
 pub mod personnes;
+pub mod recensement;
 pub mod territoire;
 pub mod utilisateurs;
 pub mod web;
@@ -119,6 +120,17 @@ pub fn app(etat: AppState) -> Router {
         .route(
             "/familles/{id}/membres/existant",
             get(personnes::chercher_existant).post(personnes::rattacher_existant),
+        )
+        // Questionnaire de recensement
+        .route("/recensement/nouveau", get(recensement::foyer))
+        .route(
+            "/recensement/nouveau/chef",
+            get(recensement::page_chef).post(recensement::enregistrer_chef),
+        )
+        .route("/recensement/{id}/fin", get(recensement::page_fin))
+        .route(
+            "/recensement/{id}/{etape}",
+            get(recensement::page_etape).post(recensement::enregistrer_etape),
         )
         // Personnes
         .route(

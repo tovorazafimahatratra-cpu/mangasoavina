@@ -191,6 +191,28 @@ impl Membre {
     }
 }
 
+/// Membres d'une famille (actuels puis anciens), avec leurs sacrements.
+pub async fn membres_famille(pool: &sqlx::PgPool, id: Uuid) -> Resultat<Vec<Membre>> {
+    Ok(sqlx::query_as::<_, Membre>(
+        "SELECT p.id AS personne_id, p.nom, p.prenoms, p.sexe, p.date_naissance, p.statut,
+                af.role, af.debut, af.fin,
+                coalesce(array_agg(s.libelle_fr ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_fr,
+                coalesce(array_agg(s.libelle_mg ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_mg
+         FROM appartenance_famille af
+         JOIN personne p ON p.id = af.personne_id
+         LEFT JOIN sacrement_recu sr ON sr.personne_id = p.id
+         LEFT JOIN sacrement s ON s.code = sr.sacrement_code
+         WHERE af.famille_id = $1
+         GROUP BY p.id, af.role, af.debut, af.fin
+         ORDER BY af.fin NULLS FIRST,
+                  array_position(ARRAY['chef','conjoint','enfant','autre_parent','a_charge']::role_famille[], af.role),
+                  p.date_naissance NULLS LAST, p.nom",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?)
+}
+
 #[derive(sqlx::FromRow)]
 pub struct HistoriqueApv {
     pub apv_nom: String,
@@ -218,24 +240,7 @@ pub async fn fiche(
 ) -> Resultat<Response> {
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
-    let tous = sqlx::query_as::<_, Membre>(
-        "SELECT p.id AS personne_id, p.nom, p.prenoms, p.sexe, p.date_naissance, p.statut,
-                af.role, af.debut, af.fin,
-                coalesce(array_agg(s.libelle_fr ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_fr,
-                coalesce(array_agg(s.libelle_mg ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_mg
-         FROM appartenance_famille af
-         JOIN personne p ON p.id = af.personne_id
-         LEFT JOIN sacrement_recu sr ON sr.personne_id = p.id
-         LEFT JOIN sacrement s ON s.code = sr.sacrement_code
-         WHERE af.famille_id = $1
-         GROUP BY p.id, af.role, af.debut, af.fin
-         ORDER BY af.fin NULLS FIRST,
-                  array_position(ARRAY['chef','conjoint','enfant','autre_parent','a_charge']::role_famille[], af.role),
-                  p.date_naissance NULLS LAST, p.nom",
-    )
-    .bind(id)
-    .fetch_all(&etat.pool)
-    .await?;
+    let tous = membres_famille(&etat.pool, id).await?;
     let (membres, anciens): (Vec<_>, Vec<_>) = tous.into_iter().partition(|m| m.fin.is_none());
     let historique = sqlx::query_as::<_, HistoriqueApv>(
         "SELECT a.nom AS apv_nom, q.nom AS quartier_nom, fa.debut, fa.fin
@@ -293,32 +298,14 @@ struct PageFormulaire {
     erreurs: Vec<String>,
 }
 
-pub async fn nouvelle(
-    State(etat): State<AppState>,
-    u: Utilisateur,
-    Query(filtre): Query<Filtre>,
-) -> Resultat<Response> {
+/// L'ancienne saisie libre renvoie vers le questionnaire guidé.
+pub async fn nouvelle(u: Utilisateur, Query(filtre): Query<Filtre>) -> Resultat<Response> {
     u.exiger(u.peut_ecrire_recensement())?;
-    let apvs = apvs_visibles(&etat.pool, &u).await?;
-    // APV présélectionné : celui du filtre, ou le seul disponible.
-    let apv_id = if !filtre.apv.is_empty() {
-        filtre.apv
-    } else if apvs.len() == 1 {
-        apvs[0].id.to_string()
-    } else {
-        String::new()
+    let cible = match uuid_opt(&filtre.apv)? {
+        Some(apv) => format!("/recensement/nouveau?apv={apv}"),
+        None => "/recensement/nouveau".into(),
     };
-    let form = FormFamille {
-        apv_id,
-        ..Default::default()
-    };
-    html(PageFormulaire {
-        ctx: Ctx::new(&u, "familles"),
-        famille_id: None,
-        form,
-        apvs,
-        erreurs: vec![],
-    })
+    Ok(Redirect::to(&cible).into_response())
 }
 
 pub async fn creer(

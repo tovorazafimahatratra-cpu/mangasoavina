@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("questionnaire-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("questionnaire-titre") }}</h1>
+{% include "recensement/etapes.html" %}
+<form class="carte" method="get" action="/recensement/nouveau/chef">
+  <p class="question">{{ ctx.tr.t("questionnaire-question-foyer") }}</p>
+  <label for="apv">{{ ctx.tr.t("champ-apv") }}</label>
+  <select id="apv" name="apv" required>
+    <option value="">—</option>
+    {% for a in apvs %}
+    <option value="{{ a.id }}" {% if foyer.apv == a.id.to_string() %}selected{% endif %}>{{ a.quartier_nom }} / {{ a.nom }}</option>
+    {% endfor %}
+  </select>
+  <label for="repere_adresse">{{ ctx.tr.t("champ-repere-adresse") }}</label>
+  <input id="repere_adresse" name="repere_adresse" value="{{ foyer.repere_adresse }}">
+  <p class="aide">{{ ctx.tr.t("aide-repere-adresse") }}</p>
+  <label for="telephone">{{ ctx.tr.t("champ-telephone") }}</label>
+  <input id="telephone" name="telephone" type="tel" inputmode="tel" value="{{ foyer.telephone }}">
+  <div class="actions">
+    <button class="bouton">{{ ctx.tr.t("questionnaire-suivant") }}</button>
+    <a class="bouton secondaire" href="/familles">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+{% endblock %}

@@ -17,13 +17,18 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   en-têtes de sécurité (CSP stricte, `X-Frame-Options`…), journal d'audit (création, modification,
   consultation de fiche, connexion).
 - **Territoire** : saisie des quartiers et APV par l'administrateur.
+- **Questionnaire de recensement** : la famille s'enregistre étape par étape (foyer, chef de famille
+  et ses sacrements, conjoint, enfants, autres personnes, vérification). Chaque personne est
+  enregistrée dès son étape validée ; les sacrements saisis sont marqués « déclarés » jusqu'à
+  vérification dans le registre.
 - **Recensement** : création de famille, ajout des membres (rôle, sexe, date de naissance…),
   détection des doublons (nom sans accents + date de naissance), rattachement d'une personne déjà
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
   historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
   (une fiche modifiée entre-temps n'est jamais écrasée).
 - **Sacrements** : référentiel bilingue en base, saisie des sacrements reçus (date, paroisse,
-  officiant, n° de registre). Réservé au prêtre, au secrétariat et à l'administrateur.
+  officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
+  les responsables du recensement enregistrent des sacrements « déclarés ».
 - **Tableau de bord** : avancement du recensement par APV (familles, familles vérifiées, personnes, hommes / femmes).
 - **Bilinguisme** : textes dans `locales/fr/main.ftl` et `locales/mg/main.ftl` (format Fluent).
   Chaque utilisateur choisit sa langue ; un test vérifie que les deux fichiers ont les mêmes clés.

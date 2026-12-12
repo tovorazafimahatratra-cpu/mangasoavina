@@ -26,26 +26,28 @@
 <p class="carte">{{ ctx.tr.t("sacrements-aucun") }}</p>
 {% else %}
 <div class="defile"><table>
-  <thead><tr><th>{{ ctx.tr.t("champ-sacrement") }}</th><th>{{ ctx.tr.t("champ-date") }}</th><th>{{ ctx.tr.t("champ-paroisse") }}</th><th>{{ ctx.tr.t("champ-registre") }}</th>{% if ctx.peut_ecrire_sacrements() %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>{{ ctx.tr.t("champ-sacrement") }}</th><th>{{ ctx.tr.t("champ-date") }}</th><th>{{ ctx.tr.t("champ-paroisse") }}</th><th>{{ ctx.tr.t("champ-registre") }}</th>{% if ctx.peut_ajouter_sacrements() %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for s in sacrements %}
   <tr>
-    <td>{{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}{% if let Some(o) = s.officiant %}<br><span class="meta">{{ o }}</span>{% endif %}</td>
+    <td>{{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}{% if s.source == "declaration" %} <span class="pastille declare">{{ ctx.tr.t("sacrement-declare") }}</span>{% endif %}{% if let Some(o) = s.officiant %}<br><span class="meta">{{ o }}</span>{% endif %}</td>
     <td>{{ ctx.tr.date(s.date_reception) }}</td>
     <td>{% if let Some(p) = s.paroisse_lieu %}{{ p }}{% endif %}</td>
     <td>{% if let Some(n) = s.numero_registre %}{{ n }}{% endif %}</td>
-    {% if ctx.peut_ecrire_sacrements() %}
+    {% if ctx.peut_ecrire_sacrements() || (ctx.peut_ajouter_sacrements() && s.source == "declaration") %}
     <td><form method="post" action="/personnes/{{ personne.id }}/sacrements/{{ s.id }}/supprimer">
       <button class="lien-bouton" data-confirmer="{{ ctx.tr.t("confirmer-suppression") }}">{{ ctx.tr.t("action-supprimer") }}</button></form></td>
+    {% else if ctx.peut_ajouter_sacrements() %}<td></td>
     {% endif %}
   </tr>
   {% endfor %}
   </tbody>
 </table></div>
 {% endif %}
-{% if ctx.peut_ecrire_sacrements() %}
+{% if ctx.peut_ajouter_sacrements() %}
 <details class="carte">
   <summary>{{ ctx.tr.t("sacrement-ajouter") }}</summary>
+  {% if !ctx.peut_ecrire_sacrements() %}<p class="aide">{{ ctx.tr.t("sacrement-declare-aide") }}</p>{% endif %}
   <form method="post" action="/personnes/{{ personne.id }}/sacrements">
     <label for="sacrement_code">{{ ctx.tr.t("champ-sacrement") }}</label>
     <select id="sacrement_code" name="sacrement_code" required>

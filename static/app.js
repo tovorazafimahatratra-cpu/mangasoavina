@@ -23,3 +23,15 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "role") majPerimetre();
 });
 document.addEventListener("DOMContentLoaded", majPerimetre);
+
+// Pas de mariage proposé pour un enfant ou une personne à charge.
+function majSacrementsSelonRole() {
+  const role = document.querySelector("select[name=role]");
+  const mariage = document.querySelector('[data-sacrement="mariage"]');
+  if (!role || !mariage) return;
+  mariage.hidden = role.value === "enfant" || role.value === "a_charge";
+}
+document.addEventListener("change", (e) => {
+  if (e.target.name === "role") majSacrementsSelonRole();
+});
+document.addEventListener("DOMContentLoaded", majSacrementsSelonRole);

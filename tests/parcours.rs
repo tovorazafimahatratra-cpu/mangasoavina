@@ -497,7 +497,7 @@ async fn perimetre_du_responsable_de_quartier(pool: PgPool) {
         .await;
     assert_eq!(r.statut, StatusCode::SEE_OTHER);
 
-    // Pas de registres sacramentels ni d'administration.
+    // Sacrement saisi par un responsable : enregistré comme déclaration.
     let p: Uuid = sqlx::query_scalar("SELECT id FROM personne WHERE nom = 'RASOA'")
         .fetch_one(&pool)
         .await
@@ -508,7 +508,16 @@ async fn perimetre_du_responsable_de_quartier(pool: PgPool) {
             &[("sacrement_code", "bapteme")],
         )
         .await;
-    assert_eq!(r.statut, StatusCode::FORBIDDEN);
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let source: String =
+        sqlx::query_scalar("SELECT source FROM sacrement_recu WHERE personne_id = $1")
+            .bind(p)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(source, "declaration");
+
+    // Pas d'administration.
     assert_eq!(resp.get("/territoire").await.statut, StatusCode::FORBIDDEN);
     assert_eq!(
         resp.get("/utilisateurs").await.statut,
@@ -654,4 +663,180 @@ async fn changement_de_langue(pool: PgPool) {
     let r = c.get("/").await;
     assert!(r.corps.contains("Fandrosoan&#39;ny fanisana"));
     assert!(r.corps.contains(r#"lang="mg""#));
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn questionnaire_guide(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("resp1").await;
+    let apv = t.apv1.to_string();
+
+    // Étape 1 : foyer (aucune écriture), étape 2 : chef et ses sacrements.
+    let r = c
+        .get(&format!(
+            "/recensement/nouveau/chef?apv={apv}&repere_adresse=Lot+II+M+45&telephone="
+        ))
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains("sac_mariage"));
+    let r = c
+        .post(
+            "/recensement/nouveau/chef",
+            &[
+                ("foyer_apv", &apv),
+                ("foyer_repere_adresse", "Lot II M 45"),
+                ("foyer_telephone", "034 00 000 00"),
+                ("telephone", "032 11 111 11"),
+                ("role", "chef"),
+                ("nom", "Rakoto"),
+                ("prenoms", "Jean Marie"),
+                ("sexe", "M"),
+                ("date_naissance", "1975-03-02"),
+                ("sac_bapteme", "1"),
+                ("sacdate_bapteme", "1975-06-01"),
+                ("sac_mariage", "1"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let suite = r.location.unwrap();
+    assert!(suite.ends_with("/conjoint"));
+    let f: Uuid = suite.split('/').nth(2).unwrap().parse().unwrap();
+    let (nom, repere): (String, Option<String>) =
+        sqlx::query_as("SELECT nom_usuel, repere_adresse FROM famille WHERE id = $1")
+            .bind(f)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (nom.as_str(), repere.as_deref()),
+        ("RAKOTO Jean", Some("Lot II M 45"))
+    );
+
+    // Conjoint : sexe opposé et mariage précochés.
+    let r = c.get(&suite).await;
+    assert!(r.corps.contains(r#"value="F" checked"#));
+    assert!(r.corps.contains(r#"name="sac_mariage" value="1" checked"#));
+    let r = c
+        .post(
+            &suite,
+            &[
+                ("role", "conjoint"),
+                ("nom", "Rasoa"),
+                ("sexe", "F"),
+                ("sac_bapteme", "1"),
+                ("sac_mariage", "1"),
+            ],
+        )
+        .await;
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/recensement/{f}/enfants").as_str())
+    );
+    // L'étape du conjoint, déjà faite, renvoie aux enfants.
+    assert_eq!(c.get(&suite).await.statut, StatusCode::SEE_OTHER);
+
+    // Enfants : nom du chef proposé, « ajouter un autre » reste sur l'étape,
+    // le mariage n'est pas enregistré pour un enfant.
+    let enfants = format!("/recensement/{f}/enfants");
+    assert!(c.get(&enfants).await.corps.contains(r#"value="RAKOTO""#));
+    assert!(!c.get(&enfants).await.corps.contains("sac_mariage"));
+    let r = c
+        .post(
+            &enfants,
+            &[
+                ("role", "enfant"),
+                ("nom", "RAKOTO"),
+                ("prenoms", "Hery"),
+                ("sexe", "M"),
+                ("sac_bapteme", "1"),
+                ("sac_mariage", "1"),
+                ("suite", "encore"),
+            ],
+        )
+        .await;
+    assert_eq!(r.location.as_deref(), Some(enfants.as_str()));
+    assert!(c.get(&enfants).await.corps.contains("Hery"));
+    let r = c
+        .post(
+            &enfants,
+            &[
+                ("role", "enfant"),
+                ("nom", "RAKOTO"),
+                ("prenoms", "Soa"),
+                ("sexe", "F"),
+                ("suite", "suivant"),
+            ],
+        )
+        .await;
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/recensement/{f}/autres").as_str())
+    );
+
+    // Un rôle hors de l'étape est refusé.
+    let r = c
+        .post(
+            &format!("/recensement/{f}/autres"),
+            &[("role", "chef"), ("nom", "X"), ("sexe", "M")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+
+    // Vérification puis fin.
+    let r = c.get(&format!("/recensement/{f}/fin")).await;
+    assert!(r.corps.contains("Hery") && r.corps.contains("Soa") && r.corps.contains("RASOA"));
+    c.post(&format!("/familles/{f}/verifier"), &[]).await;
+
+    let (personnes, sacrements, mariages_enfants, declares): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM appartenance_famille WHERE famille_id = $1),
+                (SELECT count(*) FROM sacrement_recu),
+                (SELECT count(*) FROM sacrement_recu s JOIN appartenance_famille af ON af.personne_id = s.personne_id
+                  WHERE af.role = 'enfant' AND s.sacrement_code = 'mariage'),
+                (SELECT count(*) FROM sacrement_recu WHERE source = 'declaration')",
+    )
+    .bind(f)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (personnes, sacrements, mariages_enfants, declares),
+        (4, 5, 0, 5)
+    );
+    let verifiee: bool =
+        sqlx::query_scalar("SELECT verifiee_le IS NOT NULL FROM famille WHERE id = $1")
+            .bind(f)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(verifiee);
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn questionnaire_respecte_le_perimetre(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("resp1").await;
+    let r = c
+        .get(&format!("/recensement/nouveau/chef?apv={}", t.apv2))
+        .await;
+    assert_eq!(r.statut, StatusCode::FORBIDDEN);
+    let r = c
+        .post(
+            "/recensement/nouveau/chef",
+            &[
+                ("foyer_apv", &t.apv2.to_string()),
+                ("role", "chef"),
+                ("nom", "X"),
+                ("sexe", "M"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::FORBIDDEN);
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM famille")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }
