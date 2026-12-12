@@ -1,0 +1,214 @@
+# Interface en français. Toute clé ajoutée ici doit l'être aussi dans locales/mg/main.ftl
+# (vérifié par le test i18n::tests::cles_identiques).
+
+## Navigation
+nav-menu = Menu principal
+nav-accueil = Accueil
+nav-familles = Familles
+nav-territoire = Quartiers et APV
+nav-utilisateurs = Utilisateurs
+nav-compte = Mon compte
+nav-deconnexion = Déconnexion
+
+## Actions
+action-enregistrer = Enregistrer
+action-annuler = Annuler
+action-modifier = Modifier
+action-supprimer = Supprimer
+action-ajouter = Ajouter
+action-rechercher = Rechercher
+action-renommer = Renommer
+action-gerer = Gérer
+confirmer-suppression = Confirmer la suppression ?
+aujourd-hui = aujourd'hui
+
+## Connexion
+connexion-titre = Connexion
+connexion-identifiant = Identifiant
+connexion-mot-de-passe = Mot de passe
+connexion-valider = Se connecter
+connexion-erreur = Identifiant ou mot de passe incorrect.
+connexion-verrouille = Trop d'essais. Compte bloqué 15 minutes.
+
+## Accueil
+accueil-titre = Avancement du recensement
+accueil-familles = Familles
+accueil-familles-verifiees = Familles vérifiées
+accueil-personnes = Personnes
+accueil-hommes-femmes = Hommes / femmes
+accueil-par-apv = Par APV
+accueil-aucun-apv = Aucun APV n'est encore créé. L'administrateur doit d'abord saisir les quartiers et les APV.
+
+## Champs
+champ-nom = Nom
+champ-prenoms = Prénoms
+champ-sexe = Sexe
+champ-date-naissance = Date de naissance
+champ-confession = Confession
+champ-telephone = Téléphone
+champ-profession = Profession
+champ-role = Rôle dans la famille
+champ-statut = Statut
+champ-date = Date
+champ-quartier = Quartier
+champ-apv = APV
+champ-nom-famille = Nom de la famille
+champ-repere-adresse = Repère d'adresse
+champ-sacrement = Sacrement
+champ-paroisse = Paroisse ou lieu
+champ-officiant = Officiant
+champ-registre = N° de registre
+aide-nom-famille = Le nom sous lequel le foyer est connu, par exemple RAKOTO Jean.
+aide-repere-adresse = Lot, rue ou repère qui permet de retrouver le foyer.
+aide-confession = Laisser vide pour « catholique ».
+aide-date-statut = Date du décès ou du départ, si elle est connue.
+aide-mot-de-passe = Au moins { $n } caractères. Une phrase facile à retenir convient.
+confession-catholique = catholique
+age-ans = { $n ->
+    [one] { $n } an
+   *[other] { $n } ans
+}
+
+## Valeurs
+sexe-m = Homme
+sexe-f = Femme
+statut-actif = Actif
+statut-decede = Décédé
+statut-parti = Parti
+statut-inconnu = Inconnu
+role-famille-chef = Chef de famille
+role-famille-conjoint = Conjoint
+role-famille-enfant = Enfant
+role-famille-autre_parent = Autre parent
+role-famille-a_charge = Personne à charge
+role-utilisateur-admin = Administrateur
+role-utilisateur-pretre = Prêtre
+role-utilisateur-secretariat = Secrétariat
+role-utilisateur-resp_quartier = Responsable de quartier
+role-utilisateur-resp_apv = Responsable d'APV
+
+## Familles
+familles-titre = Familles
+familles-recherche = Rechercher
+familles-recherche-aide = Nom de la famille ou d'un membre
+familles-tous-apv = Tous les APV
+familles-compte = { $n ->
+    [one] { $n } famille
+   *[other] { $n } familles
+}
+familles-limite = affinez la recherche pour voir les autres
+familles-aucune = Aucune famille trouvée.
+famille-nouvelle = Nouvelle famille
+famille-modifier = Modifier la famille
+famille-verifiee = Vérifiée
+famille-non-verifiee = Non vérifiée
+famille-marquer-verifiee = Marquer comme vérifiée
+famille-membres = Membres
+famille-membres-compte = { $n ->
+    [one] { $n } membre
+   *[other] { $n } membres
+}
+famille-aucun-membre = Aucun membre. Commencez par le chef de famille.
+famille-anciens-membres = Anciens membres
+famille-historique-apv = Historique des APV
+famille-demenager = Changer d'APV
+famille-nouvel-apv = Nouvel APV
+
+## Membres et personnes
+membre-ajouter = Ajouter un membre
+membre-existant = Rattacher une personne déjà enregistrée
+membre-existant-aide = Par exemple un enfant marié qui fonde son foyer : il quitte sa famille d'origine et garde ses sacrements.
+membre-existant-aucun = Aucune personne trouvée (2 lettres au moins).
+membre-existant-confirmer = Cette personne quittera sa famille actuelle. Continuer ?
+membre-rattacher = Rattacher
+doublon-titre = Une personne semblable existe déjà. Vérifiez qu'il ne s'agit pas d'un doublon.
+doublon-famille = famille
+doublon-confirmer = Ce n'est pas la même personne, enregistrer quand même
+personne-modifier = Modifier la personne
+personne-autres-infos = Autres informations
+personne-nee-le = né(e) le
+personne-retour-famille = Retour à la famille
+personne-familles = Familles
+personne-changer-statut = Décès, départ ou sortie de la famille
+personne-quitter-famille = Retirer de la famille
+personne-quitter-confirmer = Retirer cette personne de sa famille actuelle ?
+
+## Sacrements
+sacrements-titre = Sacrements
+sacrements-aucun = Aucun sacrement enregistré
+sacrement-ajouter = Ajouter un sacrement
+
+## Territoire
+territoire-titre = Quartiers et APV
+territoire-nouveau-quartier = Nouveau quartier
+territoire-nouvel-apv = Nouvel APV
+
+## Utilisateurs
+utilisateurs-titre = Utilisateurs
+utilisateur-nouveau = Nouvel utilisateur
+utilisateur-nom-complet = Nom complet
+utilisateur-role = Rôle
+utilisateur-langue = Langue
+utilisateur-mot-de-passe-initial = Mot de passe initial
+utilisateur-nouveau-mot-de-passe = Nouveau mot de passe
+utilisateur-reinitialiser = Réinitialiser
+utilisateur-inactif = Désactivé
+utilisateur-activer = Réactiver
+utilisateur-desactiver = Désactiver
+utilisateur-desactiver-confirmer = Désactiver ce compte ? Ses sessions seront fermées.
+
+## Mon compte
+compte-titre = Mon compte
+compte-changer-mot-de-passe = Changer mon mot de passe
+compte-actuel = Mot de passe actuel
+compte-nouveau = Nouveau mot de passe
+compte-confirmation = Confirmer le nouveau mot de passe
+compte-erreur-actuel = Le mot de passe actuel est incorrect.
+compte-erreur-confirmation = Les deux mots de passe ne correspondent pas.
+compte-mot-de-passe-change = Mot de passe changé.
+
+## Erreurs de saisie
+erreur-nom-requis = Le nom est obligatoire.
+erreur-nom-famille-requis = Le nom de la famille est obligatoire.
+erreur-sexe-requis = Indiquez le sexe.
+erreur-role-requis = Indiquez le rôle.
+erreur-apv-requis = Choisissez un APV.
+erreur-quartier-requis = Choisissez un quartier.
+erreur-date-invalide = Date invalide.
+erreur-date-future = La date ne peut pas être dans le futur.
+erreur-champs-requis = Remplissez tous les champs obligatoires.
+erreur-identifiant-pris = Cet identifiant est déjà utilisé.
+erreur-mot-de-passe-court = Le mot de passe doit compter au moins { $n } caractères.
+
+## Questionnaire de recensement
+questionnaire-titre = Recensement d'une famille
+questionnaire-progression = Étapes du questionnaire
+questionnaire-etape-foyer = Foyer
+questionnaire-etape-chef = Chef de famille
+questionnaire-etape-conjoint = Conjoint
+questionnaire-etape-enfants = Enfants
+questionnaire-etape-autres = Autres personnes
+questionnaire-etape-verification = Vérification
+questionnaire-question-foyer = Où habite la famille ?
+questionnaire-question-chef = Qui est le chef de famille ?
+questionnaire-question-conjoint = Le chef de famille a-t-il un conjoint qui vit dans le foyer ?
+questionnaire-question-enfant = Quels enfants vivent dans le foyer ? Commencez par l'aîné.
+questionnaire-question-autre = D'autres personnes vivent-elles dans le foyer (grands-parents, enfants confiés…) ?
+questionnaire-question-encore = Y a-t-il une autre personne à ajouter ?
+questionnaire-question-verification = Relisez la famille avec eux avant de terminer.
+questionnaire-sacrements-recus = Sacrements reçus
+questionnaire-sacrements-aide = Cochez les sacrements reçus. La date et la paroisse sont facultatives.
+questionnaire-suivant = Suivant
+questionnaire-enregistrer-autre = Enregistrer et ajouter une autre personne
+questionnaire-enregistrer-suivant = Enregistrer et passer à la suite
+questionnaire-plus-personne = Personne d'autre, continuer
+questionnaire-passer-conjoint = Pas de conjoint, continuer
+questionnaire-passer-enfants = Pas d'enfant, continuer
+questionnaire-passer-autres = Personne d'autre, continuer
+questionnaire-deja-saisis = Déjà enregistrés à cette étape :
+questionnaire-verification-aide = En terminant, la famille est marquée comme vérifiée à la date d'aujourd'hui.
+questionnaire-terminer = Terminer : la famille est vérifiée
+questionnaire-ajouter-oubli = Ajouter une personne oubliée
+questionnaire-voir-fiche = Voir la fiche famille
+sacrement-declare = déclaré
+sacrement-declare-aide = Le sacrement sera marqué « déclaré » jusqu'à vérification dans le registre par le secrétariat.

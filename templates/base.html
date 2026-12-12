@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ ctx.tr.code() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d4e89">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
+  <title>{% block titre %}{% endblock %} · Mangasoavina</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx-2.0.11.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="entete">
+  <a class="marque" href="/">Mangasoavina</a>
+  {% if let Some(u) = ctx.utilisateur %}
+  <nav class="nav" aria-label="{{ ctx.tr.t("nav-menu") }}">
+    <a href="/" {% if ctx.menu == "accueil" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-accueil") }}</a>
+    <a href="/familles" {% if ctx.menu == "familles" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-familles") }}</a>
+    {% if ctx.est_admin() %}
+    <a href="/territoire" {% if ctx.menu == "territoire" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-territoire") }}</a>
+    <a href="/utilisateurs" {% if ctx.menu == "utilisateurs" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-utilisateurs") }}</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  <div class="outils">
+    <form method="post" action="/langue" class="langues">
+      <button name="langue" value="mg" aria-pressed="{{ ctx.tr.code() == "mg" }}">MG</button>
+      <button name="langue" value="fr" aria-pressed="{{ ctx.tr.code() == "fr" }}">FR</button>
+    </form>
+    {% if let Some(u) = ctx.utilisateur %}
+    <a href="/compte" title="{{ ctx.tr.t("nav-compte") }}">{{ u.nom_complet }}</a>
+    <form method="post" action="/deconnexion"><button class="lien-bouton">{{ ctx.tr.t("nav-deconnexion") }}</button></form>
+    {% endif %}
+  </div>
+</header>
+<main>
+{% block contenu %}{% endblock %}
+</main>
+</body>
+</html>

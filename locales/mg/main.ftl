@@ -1,0 +1,205 @@
+# Interface amin'ny teny malagasy. Tsy maintsy mitovy amin'ny locales/fr/main.ftl ny lakile rehetra.
+# Dikanteny voalohany : mila hamarinin'ny mpiteny malagasy (tompon'andraikitra faritra) alohan'ny fitsapana.
+
+## Navigation
+nav-menu = Lisitra fototra
+nav-accueil = Fandraisana
+nav-familles = Fianakaviana
+nav-territoire = Faritra sy APV
+nav-utilisateurs = Mpampiasa
+nav-compte = Ny kaontiko
+nav-deconnexion = Hivoaka
+
+## Actions
+action-enregistrer = Tehirizina
+action-annuler = Hanafoana
+action-modifier = Hanova
+action-supprimer = Hamafa
+action-ajouter = Hanampy
+action-rechercher = Hikaroka
+action-renommer = Hanova anarana
+action-gerer = Hitantana
+confirmer-suppression = Hamafa tokoa ve ?
+aujourd-hui = androany
+
+## Connexion
+connexion-titre = Fidirana
+connexion-identifiant = Anarana fidirana
+connexion-mot-de-passe = Teny miafina
+connexion-valider = Hiditra
+connexion-erreur = Diso ny anarana fidirana na ny teny miafina.
+connexion-verrouille = Be loatra ny andrana. Voahidy 15 minitra ny kaonty.
+
+## Accueil
+accueil-titre = Fandrosoan'ny fanisana
+accueil-familles = Fianakaviana
+accueil-familles-verifiees = Fianakaviana voamarina
+accueil-personnes = Olona
+accueil-hommes-femmes = Lahy / vavy
+accueil-par-apv = Isaky ny APV
+accueil-aucun-apv = Mbola tsy misy APV. Ny mpitantana no tokony hampiditra ny faritra sy ny APV aloha.
+
+## Champs
+champ-nom = Anarana
+champ-prenoms = Fanampin'anarana
+champ-sexe = Lahy sa vavy
+champ-date-naissance = Daty nahaterahana
+champ-confession = Fivavahana
+champ-telephone = Laharana finday
+champ-profession = Asa
+champ-role = Toerana ao amin'ny fianakaviana
+champ-statut = Toe-javatra
+champ-date = Daty
+champ-quartier = Faritra
+champ-apv = APV
+champ-nom-famille = Anaran'ny fianakaviana
+champ-repere-adresse = Adiresy na famantarana
+champ-sacrement = Sakramenta
+champ-paroisse = Paroasy na toerana
+champ-officiant = Nanatontosa
+champ-registre = Laharana amin'ny rejisitra
+aide-nom-famille = Ny anarana ahafantarana ny tokantrano, ohatra RAKOTO Jean.
+aide-repere-adresse = Lot, arabe na famantarana ahitana ny tokantrano.
+aide-confession = Avelao ho foana raha « katolika ».
+aide-date-statut = Daty nahafatesana na nialana, raha fantatra.
+aide-mot-de-passe = Litera { $n } farafahakeliny. Fehezanteny mora tadidina no tsara.
+confession-catholique = katolika
+age-ans = { $n } taona
+
+## Valeurs
+sexe-m = Lahy
+sexe-f = Vavy
+statut-actif = Mbola ao
+statut-decede = Maty
+statut-parti = Nifindra
+statut-inconnu = Tsy fantatra
+role-famille-chef = Lohan'ny fianakaviana
+role-famille-conjoint = Vady
+role-famille-enfant = Zanaka
+role-famille-autre_parent = Havana hafa
+role-famille-a_charge = Olona iahiana
+role-utilisateur-admin = Mpitantana
+role-utilisateur-pretre = Pretra
+role-utilisateur-secretariat = Sekretera
+role-utilisateur-resp_quartier = Tompon'andraikitry ny faritra
+role-utilisateur-resp_apv = Tompon'andraikitry ny APV
+
+## Familles
+familles-titre = Fianakaviana
+familles-recherche = Hikaroka
+familles-recherche-aide = Anaran'ny fianakaviana na mpikambana
+familles-tous-apv = APV rehetra
+familles-compte = Fianakaviana { $n }
+familles-limite = hamarino kokoa ny fikarohana hahitana ny sisa
+familles-aucune = Tsy nahitana fianakaviana.
+famille-nouvelle = Fianakaviana vaovao
+famille-modifier = Hanova ny fianakaviana
+famille-verifiee = Voamarina
+famille-non-verifiee = Tsy mbola voamarina
+famille-marquer-verifiee = Marihina ho voamarina
+famille-membres = Mpikambana
+famille-membres-compte = Mpikambana { $n }
+famille-aucun-membre = Tsy misy mpikambana. Atombohy amin'ny lohan'ny fianakaviana.
+famille-anciens-membres = Mpikambana taloha
+famille-historique-apv = Tantaran'ny APV
+famille-demenager = Hifindra APV
+famille-nouvel-apv = APV vaovao
+
+## Membres et personnes
+membre-ajouter = Hanampy mpikambana
+membre-existant = Hampiditra olona efa voasoratra
+membre-existant-aide = Ohatra zanaka manambady manorina tokantrano : miala amin'ny fianakaviany izy ary mitazona ny sakramentany.
+membre-existant-aucun = Tsy nahitana olona (litera 2 farafahakeliny).
+membre-existant-confirmer = Hiala amin'ny fianakaviany ankehitriny io olona io. Hanohy ve ?
+membre-rattacher = Ampidirina
+doublon-titre = Efa misy olona mitovy amin'izany. Hamarino fa tsy voasoratra indroa.
+doublon-famille = fianakaviana
+doublon-confirmer = Tsy olona iray ihany, tehirizo ihany
+personne-modifier = Hanova ny momba ny olona
+personne-autres-infos = Fanazavana hafa
+personne-nee-le = teraka ny
+personne-retour-famille = Hiverina any amin'ny fianakaviana
+personne-familles = Fianakaviana
+personne-changer-statut = Fahafatesana, fifindrana na fialana amin'ny fianakaviana
+personne-quitter-famille = Esorina amin'ny fianakaviana
+personne-quitter-confirmer = Esorina amin'ny fianakaviany ankehitriny ve io olona io ?
+
+## Sacrements
+sacrements-titre = Sakramenta
+sacrements-aucun = Tsy misy sakramenta voasoratra
+sacrement-ajouter = Hanampy sakramenta
+
+## Territoire
+territoire-titre = Faritra sy APV
+territoire-nouveau-quartier = Faritra vaovao
+territoire-nouvel-apv = APV vaovao
+
+## Utilisateurs
+utilisateurs-titre = Mpampiasa
+utilisateur-nouveau = Mpampiasa vaovao
+utilisateur-nom-complet = Anarana feno
+utilisateur-role = Andraikitra
+utilisateur-langue = Fiteny
+utilisateur-mot-de-passe-initial = Teny miafina voalohany
+utilisateur-nouveau-mot-de-passe = Teny miafina vaovao
+utilisateur-reinitialiser = Havaozina
+utilisateur-inactif = Tsy mandeha
+utilisateur-activer = Averina ampiasaina
+utilisateur-desactiver = Ajanona
+utilisateur-desactiver-confirmer = Hajanona ve ity kaonty ity ? Hikatona ny fidirany rehetra.
+
+## Mon compte
+compte-titre = Ny kaontiko
+compte-changer-mot-de-passe = Hanova ny teny miafiko
+compte-actuel = Teny miafina ankehitriny
+compte-nouveau = Teny miafina vaovao
+compte-confirmation = Avereno ny teny miafina vaovao
+compte-erreur-actuel = Diso ny teny miafina ankehitriny.
+compte-erreur-confirmation = Tsy mitovy ireo teny miafina roa.
+compte-mot-de-passe-change = Voaova ny teny miafina.
+
+## Erreurs de saisie
+erreur-nom-requis = Tsy maintsy fenoina ny anarana.
+erreur-nom-famille-requis = Tsy maintsy fenoina ny anaran'ny fianakaviana.
+erreur-sexe-requis = Lazao raha lahy na vavy.
+erreur-role-requis = Lazao ny toerana ao amin'ny fianakaviana.
+erreur-apv-requis = Safidio ny APV.
+erreur-quartier-requis = Safidio ny faritra.
+erreur-date-invalide = Diso ny daty.
+erreur-date-future = Tsy azo atao ho amin'ny ho avy ny daty.
+erreur-champs-requis = Fenoy ny saha rehetra tsy maintsy fenoina.
+erreur-identifiant-pris = Efa misy mampiasa io anarana fidirana io.
+erreur-mot-de-passe-court = Tsy maintsy misy litera { $n } farafahakeliny ny teny miafina.
+
+## Questionnaire de recensement
+questionnaire-titre = Fanisana fianakaviana
+questionnaire-progression = Dingana amin'ny fanontaniana
+questionnaire-etape-foyer = Tokantrano
+questionnaire-etape-chef = Lohan'ny fianakaviana
+questionnaire-etape-conjoint = Vady
+questionnaire-etape-enfants = Zanaka
+questionnaire-etape-autres = Olona hafa
+questionnaire-etape-verification = Fanamarinana
+questionnaire-question-foyer = Aiza no mipetraka ny fianakaviana ?
+questionnaire-question-chef = Iza no lohan'ny fianakaviana ?
+questionnaire-question-conjoint = Manana vady miara-mipetraka aminy ve ny lohan'ny fianakaviana ?
+questionnaire-question-enfant = Iza avy ireo zanaka miara-mipetraka ao an-tokantrano ? Atombohy amin'ny lahimatoa na zokiny indrindra.
+questionnaire-question-autre = Misy olona hafa ve mipetraka ao an-tokantrano (raibe sy renibe, zaza napetraka…) ?
+questionnaire-question-encore = Misy olona hafa ve tokony hampidirina ?
+questionnaire-question-verification = Vakio miaraka amin'izy ireo ny fianakaviana alohan'ny hamaranana.
+questionnaire-sacrements-recus = Sakramenta efa noraisina
+questionnaire-sacrements-aide = Mariho ny sakramenta efa noraisina. Tsy voatery ny daty sy ny paroasy.
+questionnaire-suivant = Manaraka
+questionnaire-enregistrer-autre = Tehirizina ary hanampy olona hafa
+questionnaire-enregistrer-suivant = Tehirizina ary handroso
+questionnaire-plus-personne = Tsy misy hafa intsony, handroso
+questionnaire-passer-conjoint = Tsy manana vady, handroso
+questionnaire-passer-enfants = Tsy manana zanaka, handroso
+questionnaire-passer-autres = Tsy misy olona hafa, handroso
+questionnaire-deja-saisis = Efa voasoratra amin'ity dingana ity :
+questionnaire-verification-aide = Raha vita, ho marihina ho voamarina androany ny fianakaviana.
+questionnaire-terminer = Vita : voamarina ny fianakaviana
+questionnaire-ajouter-oubli = Hampiditra olona hadino
+questionnaire-voir-fiche = Hijery ny momba ny fianakaviana
+sacrement-declare = nambara
+sacrement-declare-aide = Ho marihina ho « nambara » ny sakramenta mandra-panamarin'ny sekretera azy ao amin'ny rejisitra.

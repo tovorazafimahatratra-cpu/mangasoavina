@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titre %}{{ famille.nom_usuel }}{% endblock %}
+{% block contenu %}
+<p class="meta"><a href="/familles">{{ ctx.tr.t("nav-familles") }}</a> › {{ famille.quartier_nom }} / {{ famille.apv_nom }}</p>
+<h1>{{ famille.nom_usuel }}
+  {% if let Some(v) = famille.verifiee_le %}<span class="pastille ok">{{ ctx.tr.t("famille-verifiee") }} {{ ctx.tr.date(Some(v.clone())) }}</span>
+  {% else %}<span class="pastille alerte">{{ ctx.tr.t("famille-non-verifiee") }}</span>{% endif %}
+</h1>
+<div class="carte">
+  {% if let Some(r) = famille.repere_adresse %}<p>📍 {{ r }}</p>{% endif %}
+  {% if let Some(t) = famille.telephone %}<p>☎ <a href="tel:{{ t }}">{{ t }}</a></p>{% endif %}
+  {% if ctx.peut_ecrire_recensement() %}
+  <div class="actions">
+    <a class="bouton secondaire" href="/familles/{{ famille.id }}/modifier">{{ ctx.tr.t("action-modifier") }}</a>
+    <form method="post" action="/familles/{{ famille.id }}/verifier">
+      <button class="bouton secondaire">{{ ctx.tr.t("famille-marquer-verifiee") }}</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<h2>{{ ctx.tr.t("famille-membres") }}</h2>
+{% if membres.is_empty() %}
+<p class="carte">{{ ctx.tr.t("famille-aucun-membre") }}</p>
+{% else %}
+<div class="membres">
+  {% for m in membres %}
+  <a class="membre{% if m.statut.code() != "actif" %} inactif{% endif %}" href="/personnes/{{ m.personne_id }}">
+    <strong>{{ m.nom }} {% if let Some(p) = m.prenoms %}{{ p }}{% endif %}</strong>
+    <span class="pastille">{{ ctx.tr.role_famille(m.role) }}</span>
+    {% if m.statut.code() != "actif" %}<span class="pastille alerte">{{ ctx.tr.statut(m.statut) }}</span>{% endif %}
+    <br><span class="meta">{{ ctx.tr.sexe(m.sexe) }}{% if let Some(a) = m.age() %} · {{ ctx.tr.t1("age-ans", "n", a) }}{% endif %}</span>
+    <br><span class="meta">{% if m.sacrements_fr.is_empty() %}{{ ctx.tr.t("sacrements-aucun") }}{% else %}{{ m.sacrements(ctx.tr) }}{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% if ctx.peut_ecrire_recensement() %}
+<div class="actions">
+  <a class="bouton" href="/familles/{{ famille.id }}/membres/nouveau">{{ ctx.tr.t("membre-ajouter") }}</a>
+</div>
+{% endif %}
+
+{% if !anciens.is_empty() %}
+<details>
+  <summary>{{ ctx.tr.t("famille-anciens-membres") }} ({{ anciens.len() }})</summary>
+  <ul>
+  {% for m in anciens %}
+    <li><a href="/personnes/{{ m.personne_id }}">{{ m.nom }} {% if let Some(p) = m.prenoms %}{{ p }}{% endif %}</a>
+      · {{ ctx.tr.role_famille(m.role) }} · {{ ctx.tr.date(Some(m.debut.clone())) }} → {{ ctx.tr.date(m.fin) }}</li>
+  {% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+<details>
+  <summary>{{ ctx.tr.t("famille-historique-apv") }}</summary>
+  <ul>
+  {% for h in historique %}
+    <li>{{ h.quartier_nom }} / {{ h.apv_nom }} : {{ ctx.tr.date(Some(h.debut.clone())) }} → {% if h.fin.is_some() %}{{ ctx.tr.date(h.fin) }}{% else %}{{ ctx.tr.t("aujourd-hui") }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% if ctx.peut_ecrire_recensement() && apvs.len() > 1 %}
+  <form method="post" action="/familles/{{ famille.id }}/demenager">
+    <h3>{{ ctx.tr.t("famille-demenager") }}</h3>
+    <label for="apv_id">{{ ctx.tr.t("famille-nouvel-apv") }}</label>
+    <select id="apv_id" name="apv_id" required>
+      {% for a in apvs %}
+      <option value="{{ a.id }}" {% if a.id == famille.apv_id %}selected{% endif %}>{{ a.quartier_nom }} / {{ a.nom }}</option>
+      {% endfor %}
+    </select>
+    <label for="date">{{ ctx.tr.t("champ-date") }}</label>
+    <input id="date" name="date" type="date" value="{{ aujourd_hui }}" max="{{ aujourd_hui }}">
+    <div class="actions"><button class="bouton secondaire">{{ ctx.tr.t("famille-demenager") }}</button></div>
+  </form>
+  {% endif %}
+</details>
+{% endblock %}

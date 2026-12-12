@@ -1,0 +1,14 @@
+<fieldset class="sacrements">
+  <legend>{{ ctx.tr.t("questionnaire-sacrements-recus") }}</legend>
+  <p class="aide">{{ ctx.tr.t("questionnaire-sacrements-aide") }}</p>
+  {% for s in sacrements %}
+  <div class="sacrement" data-sacrement="{{ s.code }}">
+    <label class="case"><input type="checkbox" name="sac_{{ s.code }}" value="1" {% if s.coche %}checked{% endif %}>
+      {{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}</label>
+    <div class="details-sacrement">
+      <input type="date" name="sacdate_{{ s.code }}" value="{{ s.date }}" aria-label="{{ ctx.tr.t("champ-date") }} : {{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}" title="{{ ctx.tr.t("champ-date") }}">
+      <input name="sacpar_{{ s.code }}" value="{{ s.paroisse }}" placeholder="{{ ctx.tr.t("champ-paroisse") }}" aria-label="{{ ctx.tr.t("champ-paroisse") }} : {{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}">
+    </div>
+  </div>
+  {% endfor %}
+</fieldset>

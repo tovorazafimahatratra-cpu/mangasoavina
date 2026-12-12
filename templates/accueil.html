@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("accueil-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("accueil-titre") }}</h1>
+<div class="grille">
+  <div class="chiffre"><strong>{{ totaux.familles }}</strong><span>{{ ctx.tr.t("accueil-familles") }}</span></div>
+  <div class="chiffre"><strong>{{ totaux.familles_verifiees }}</strong><span>{{ ctx.tr.t("accueil-familles-verifiees") }}</span></div>
+  <div class="chiffre"><strong>{{ totaux.personnes }}</strong><span>{{ ctx.tr.t("accueil-personnes") }}</span></div>
+  <div class="chiffre"><strong>{{ totaux.hommes }} / {{ totaux.femmes }}</strong><span>{{ ctx.tr.t("accueil-hommes-femmes") }}</span></div>
+</div>
+{% if ctx.peut_ecrire_recensement() %}
+<div class="actions"><a class="bouton" href="/recensement/nouveau">{{ ctx.tr.t("famille-nouvelle") }}</a></div>
+{% endif %}
+
+<h2>{{ ctx.tr.t("accueil-par-apv") }}</h2>
+{% if lignes.is_empty() %}
+<p class="carte">{{ ctx.tr.t("accueil-aucun-apv") }}</p>
+{% else %}
+<div class="defile">
+<table>
+  <thead><tr>
+    <th>{{ ctx.tr.t("champ-quartier") }}</th><th>{{ ctx.tr.t("champ-apv") }}</th>
+    <th class="n">{{ ctx.tr.t("accueil-familles") }}</th><th class="n">{{ ctx.tr.t("accueil-familles-verifiees") }}</th>
+    <th class="n">{{ ctx.tr.t("accueil-personnes") }}</th><th class="n">{{ ctx.tr.t("accueil-hommes-femmes") }}</th>
+  </tr></thead>
+  <tbody>
+  {% for l in lignes %}
+  <tr>
+    <td>{{ l.quartier_nom }}</td>
+    <td><a href="/familles?apv={{ l.apv_id }}">{{ l.apv_nom }}</a></td>
+    <td class="n">{{ l.familles }}</td><td class="n">{{ l.familles_verifiees }}</td>
+    <td class="n">{{ l.personnes }}</td><td class="n">{{ l.hommes }} / {{ l.femmes }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+<p class="meta">{{ ctx.tr.t1("familles-compte", "n", familles.len()) }}{% if limite_atteinte %} · {{ ctx.tr.t("familles-limite") }}{% endif %}</p>
+{% if familles.is_empty() %}
+<p class="carte">{{ ctx.tr.t("familles-aucune") }}</p>
+{% else %}
+<ul class="liste">
+  {% for f in familles %}
+  <li><a href="/familles/{{ f.id }}">
+    <span class="titre">{{ f.nom_usuel }}</span>
+    {% if f.verifiee_le.is_some() %}<span class="pastille ok">{{ ctx.tr.t("famille-verifiee") }}</span>{% endif %}
+    <br><span class="meta">
+      {% if let Some(c) = f.chef %}{{ c }} · {% endif %}{{ ctx.tr.t1("famille-membres-compte", "n", f.membres) }}
+      · {{ f.quartier_nom }} / {{ f.apv_nom }}{% if let Some(r) = f.repere_adresse %} · {{ r }}{% endif %}
+    </span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% endif %}
