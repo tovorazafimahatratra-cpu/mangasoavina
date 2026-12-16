@@ -176,6 +176,8 @@ pub struct Membre {
     /// Libellés des sacrements reçus, dans l'ordre liturgique.
     pub sacrements_fr: Vec<String>,
     pub sacrements_mg: Vec<String>,
+    /// Organisations chrétiennes auxquelles la personne est inscrite.
+    pub organisations: Vec<String>,
 }
 
 impl Membre {
@@ -197,7 +199,9 @@ pub async fn membres_famille(pool: &sqlx::PgPool, id: Uuid) -> Resultat<Vec<Memb
         "SELECT p.id AS personne_id, p.nom, p.prenoms, p.sexe, p.date_naissance, p.statut,
                 af.role, af.debut, af.fin,
                 coalesce(array_agg(s.libelle_fr ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_fr,
-                coalesce(array_agg(s.libelle_mg ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_mg
+                coalesce(array_agg(s.libelle_mg ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_mg,
+                array(SELECT o.nom FROM adhesion_organisation ad JOIN organisation o ON o.id = ad.organisation_id
+                      WHERE ad.personne_id = p.id ORDER BY o.nom) AS organisations
          FROM appartenance_famille af
          JOIN personne p ON p.id = af.personne_id
          LEFT JOIN sacrement_recu sr ON sr.personne_id = p.id

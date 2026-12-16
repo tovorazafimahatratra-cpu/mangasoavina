@@ -234,3 +234,5 @@ champ-inscrit-depuis = Inscrit depuis
 action-retirer = Retirer
 action-desactiver = Désactiver
 action-reactiver = Réactiver
+questionnaire-facultatif = facultatif
+questionnaire-organisations-aide = Cochez les organisations auxquelles la personne est inscrite.

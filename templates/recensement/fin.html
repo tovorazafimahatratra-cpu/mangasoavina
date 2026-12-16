@@ -7,13 +7,14 @@
   <p class="question">{{ ctx.tr.t("questionnaire-question-verification") }}</p>
   <p class="meta">{{ lieu }}</p>
   <div class="defile"><table>
-    <thead><tr><th>{{ ctx.tr.t("champ-nom") }}</th><th>{{ ctx.tr.t("champ-role") }}</th><th>{{ ctx.tr.t("champ-date-naissance") }}</th><th>{{ ctx.tr.t("sacrements-titre") }}</th></tr></thead>
+    <thead><tr><th>{{ ctx.tr.t("champ-nom") }}</th><th>{{ ctx.tr.t("champ-role") }}</th><th>{{ ctx.tr.t("champ-date-naissance") }}</th><th>{{ ctx.tr.t("sacrements-titre") }}</th><th>{{ ctx.tr.t("nav-organisations") }}</th></tr></thead>
     <tbody>
     {% for m in membres %}
       <tr><td><a href="/personnes/{{ m.personne_id }}">{{ m.nom }} {% if let Some(p) = m.prenoms %}{{ p }}{% endif %}</a></td>
         <td>{{ ctx.tr.role_famille(m.role) }}</td>
         <td>{{ ctx.tr.date(m.date_naissance) }}</td>
-        <td>{% if m.sacrements_fr.is_empty() %}—{% else %}{{ m.sacrements(ctx.tr) }}{% endif %}</td></tr>
+        <td>{% if m.sacrements_fr.is_empty() %}—{% else %}{{ m.sacrements(ctx.tr) }}{% endif %}</td>
+        <td>{% if m.organisations.is_empty() %}—{% else %}{{ m.organisations.join(", ") }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

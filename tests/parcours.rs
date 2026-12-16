@@ -991,3 +991,95 @@ async fn inscription_aux_organisations(pool: PgPool) {
     let r = admin.get("/organisations").await;
     assert!(r.corps.contains("TAIZE") && r.corps.contains("AUTRES"));
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn organisations_dans_le_questionnaire(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let id_org = |nom: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM organisation WHERE nom = $1")
+                .bind(nom)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (vmk, mpiservy, afa) = (
+        id_org("VMK").await,
+        id_org("MPISERVY").await,
+        id_org("AFA").await,
+    );
+    sqlx::query("UPDATE organisation SET active = false WHERE id = $1")
+        .bind(afa)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = Client::new(&pool);
+    c.connexion("resp1").await;
+    let apv = t.apv1.to_string();
+
+    // Les organisations actives sont proposées à cocher, pas les désactivées.
+    let r = c.get(&format!("/recensement/nouveau/chef?apv={apv}")).await;
+    assert!(r.corps.contains(&format!("org_{vmk}")));
+    assert!(!r.corps.contains(&format!("org_{afa}")));
+
+    // Chef inscrit à deux organisations ; la désactivée est ignorée.
+    let (cle_vmk, cle_mpiservy, cle_afa) = (
+        format!("org_{vmk}"),
+        format!("org_{mpiservy}"),
+        format!("org_{afa}"),
+    );
+    let r = c
+        .post(
+            "/recensement/nouveau/chef",
+            &[
+                ("foyer_apv", &apv),
+                ("role", "chef"),
+                ("nom", "Rabe"),
+                ("prenoms", "Paul"),
+                ("sexe", "M"),
+                (&cle_vmk, "1"),
+                (&cle_mpiservy, "1"),
+                (&cle_afa, "1"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let famille: Uuid = r
+        .location
+        .unwrap()
+        .trim_start_matches("/recensement/")
+        .trim_end_matches("/conjoint")
+        .parse()
+        .unwrap();
+    let orgs: Vec<String> = sqlx::query_scalar(
+        "SELECT o.nom FROM adhesion_organisation ad JOIN organisation o ON o.id = ad.organisation_id ORDER BY o.nom",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(orgs, ["MPISERVY", "VMK"]);
+
+    // Une erreur de saisie garde les cases cochées.
+    let r = c
+        .post(
+            &format!("/recensement/{famille}/enfants"),
+            &[
+                ("role", "enfant"),
+                ("nom", ""),
+                ("sexe", "F"),
+                (&cle_vmk, "1"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(
+        r.corps
+            .contains(&format!("name=\"org_{vmk}\" value=\"1\" checked"))
+    );
+
+    // L'écran de vérification les affiche.
+    let r = c.get(&format!("/recensement/{famille}/fin")).await;
+    assert!(r.corps.contains("MPISERVY, VMK"), "{}", r.corps);
+}

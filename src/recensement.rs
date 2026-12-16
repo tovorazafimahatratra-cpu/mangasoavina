@@ -148,6 +148,7 @@ struct PagePersonne {
     deja: Vec<Membre>,
     form: FormPersonne,
     sacrements: Vec<SacrementCoche>,
+    organisations: crate::organisations::OrganisationsCochees,
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
 }
@@ -201,6 +202,7 @@ impl Contexte<'_> {
             None => (String::new(), vec![]),
         };
         let sacrements = sacrements_a_cocher(&self.etat.pool, codes_de(self.etape), &form).await?;
+        let organisations = crate::organisations::a_cocher(&self.etat.pool, &form.autres).await?;
         html(PagePersonne {
             ctx: Ctx::new(self.u, "familles"),
             etapes: ETAPES,
@@ -221,6 +223,7 @@ impl Contexte<'_> {
             deja,
             form,
             sacrements,
+            organisations,
             erreurs,
             doublons,
         })
@@ -427,7 +430,17 @@ pub async fn enregistrer_chef(
         Some(serde_json::json!({ "nom_usuel": nom_usuel, "apv_id": apv, "questionnaire": true })),
     )
     .await?;
-    inserer_personne(&mut tx, &u, &saisie, famille_id, role, &sacrements).await?;
+    let organisations = crate::organisations::cochees(&form.autres);
+    inserer_personne(
+        &mut tx,
+        &u,
+        &saisie,
+        famille_id,
+        role,
+        &sacrements,
+        &organisations,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Redirect::to(&format!("/recensement/{famille_id}/conjoint")).into_response())
 }
@@ -453,7 +466,8 @@ pub async fn enregistrer_etape(
         Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons).await,
     };
     let mut tx = etat.pool.begin().await?;
-    inserer_personne(&mut tx, &u, &saisie, id, role, &sacrements).await?;
+    let organisations = crate::organisations::cochees(&form.autres);
+    inserer_personne(&mut tx, &u, &saisie, id, role, &sacrements, &organisations).await?;
     tx.commit().await?;
     // « Ajouter un autre » reste sur l'étape, sinon on passe à la suivante.
     let suite = if etape.repetable() && form.autres.get("suite").is_some_and(|s| s == "encore") {

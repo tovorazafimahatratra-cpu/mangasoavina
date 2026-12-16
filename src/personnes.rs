@@ -145,6 +145,7 @@ pub async fn inserer_personne(
     famille_id: Uuid,
     role: RoleFamille,
     sacrements: &[SacrementDeclare],
+    organisations: &[Uuid],
 ) -> Resultat<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
@@ -182,6 +183,7 @@ pub async fn inserer_personne(
         .execute(&mut *tx)
         .await?;
     }
+    let organisations = crate::organisations::inscrire_cochees(&mut *tx, id, organisations).await?;
     let codes: Vec<&str> = sacrements.iter().map(|s| s.0.as_str()).collect();
     tracer(
         &mut *tx,
@@ -189,7 +191,7 @@ pub async fn inserer_personne(
         "creation",
         "personne",
         Some(id),
-        Some(serde_json::json!({ "famille_id": famille_id, "role": role.code(), "sacrements": codes })),
+        Some(serde_json::json!({ "famille_id": famille_id, "role": role.code(), "sacrements": codes, "organisations": organisations })),
     )
     .await?;
     Ok(id)
@@ -292,6 +294,7 @@ struct PageNouveauMembre {
     doublons: Vec<Doublon>,
     roles: &'static [RoleFamille],
     sacrements: Vec<SacrementCoche>,
+    organisations: crate::organisations::OrganisationsCochees,
 }
 
 /// Tous les sacrements du questionnaire ; le gabarit masque le mariage
@@ -335,6 +338,7 @@ pub async fn nouveau_membre(
         ..Default::default()
     };
     let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
+    let organisations = crate::organisations::a_cocher(&etat.pool, &form.autres).await?;
     html(PageNouveauMembre {
         ctx: Ctx::new(&u, "familles"),
         famille_id,
@@ -344,6 +348,7 @@ pub async fn nouveau_membre(
         doublons: vec![],
         roles: RoleFamille::TOUS,
         sacrements,
+        organisations,
     })
 }
 
@@ -356,6 +361,7 @@ async fn refaire_membre(
     doublons: Vec<Doublon>,
 ) -> Resultat<Response> {
     let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
+    let organisations = crate::organisations::a_cocher(&etat.pool, &form.autres).await?;
     html(PageNouveauMembre {
         ctx: Ctx::new(u, "familles"),
         famille_id,
@@ -365,6 +371,7 @@ async fn refaire_membre(
         doublons,
         roles: RoleFamille::TOUS,
         sacrements,
+        organisations,
     })
 }
 
@@ -406,7 +413,17 @@ pub async fn ajouter_membre(
     }
 
     let mut tx = etat.pool.begin().await?;
-    inserer_personne(&mut tx, &u, &saisie, famille_id, role, &sacrements).await?;
+    let organisations = crate::organisations::cochees(&form.autres);
+    inserer_personne(
+        &mut tx,
+        &u,
+        &saisie,
+        famille_id,
+        role,
+        &sacrements,
+        &organisations,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Redirect::to(&format!("/familles/{famille_id}")).into_response())
 }

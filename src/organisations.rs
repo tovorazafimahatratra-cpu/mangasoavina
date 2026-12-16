@@ -396,3 +396,86 @@ pub async fn retirer(
     tx.commit().await?;
     Ok(Redirect::to(&format!("/personnes/{id}")).into_response())
 }
+
+// ------------------------------------- Cases à cocher des formulaires de saisie
+
+pub struct OrganisationCochee {
+    pub id: Uuid,
+    pub nom: String,
+    pub coche: bool,
+}
+
+pub struct CategorieCochee {
+    pub nom: String,
+    pub organisations: Vec<OrganisationCochee>,
+}
+
+/// Organisations actives à cocher dans le questionnaire (champs `org_<id>`).
+pub struct OrganisationsCochees {
+    pub categories: Vec<CategorieCochee>,
+    /// Vrai si une case est déjà cochée : la liste est alors dépliée.
+    pub ouvert: bool,
+}
+
+/// Identifiants des organisations cochées dans un formulaire.
+pub fn cochees(champs: &std::collections::HashMap<String, String>) -> Vec<Uuid> {
+    let mut ids: Vec<Uuid> = champs
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .filter_map(|(k, _)| k.strip_prefix("org_"))
+        .filter_map(|id| id.parse().ok())
+        .collect();
+    ids.sort();
+    ids
+}
+
+pub async fn a_cocher(
+    pool: &sqlx::PgPool,
+    champs: &std::collections::HashMap<String, String>,
+) -> Resultat<OrganisationsCochees> {
+    let choisies = cochees(champs);
+    let categories: Vec<CategorieCochee> = referentiel(pool)
+        .await?
+        .into_iter()
+        .map(|c| CategorieCochee {
+            nom: c.nom,
+            organisations: c
+                .organisations
+                .into_iter()
+                .filter(|o| o.active)
+                .map(|o| OrganisationCochee {
+                    coche: choisies.contains(&o.id),
+                    id: o.id,
+                    nom: o.nom,
+                })
+                .collect(),
+        })
+        .filter(|c| !c.organisations.is_empty())
+        .collect();
+    Ok(OrganisationsCochees {
+        ouvert: !choisies.is_empty(),
+        categories,
+    })
+}
+
+/// Inscrit une personne aux organisations actives données (les autres sont
+/// ignorées) et renvoie celles retenues.
+pub async fn inscrire_cochees(
+    tx: &mut sqlx::PgConnection,
+    personne_id: Uuid,
+    ids: &[Uuid],
+) -> Resultat<Vec<Uuid>> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(sqlx::query_scalar(
+        "INSERT INTO adhesion_organisation (personne_id, organisation_id)
+         SELECT $1, o.id FROM organisation o WHERE o.id = ANY($2) AND o.active
+         ON CONFLICT DO NOTHING
+         RETURNING organisation_id",
+    )
+    .bind(personne_id)
+    .bind(ids)
+    .fetch_all(&mut *tx)
+    .await?)
+}

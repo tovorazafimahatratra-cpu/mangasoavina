@@ -222,3 +222,5 @@ champ-inscrit-depuis = Mpikambana nanomboka ny
 action-retirer = Esorina
 action-desactiver = Ajanona
 action-reactiver = Averina
+questionnaire-facultatif = tsy voatery
+questionnaire-organisations-aide = Mariho ireo fikambanana misy azy.

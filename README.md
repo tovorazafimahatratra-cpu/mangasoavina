@@ -31,7 +31,8 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   les responsables du recensement enregistrent des sacrements « déclarés ».
 - **Organisations chrétiennes** : référentiel par catégorie (FIKAMBANANA MASINA, VAOMIRAN'ASA,
   VONDROM-BAVAKA, ANKOHONANA…) géré par l'administrateur ; un chrétien peut être inscrit à plusieurs
-  organisations depuis sa fiche (date d'inscription facultative). Une organisation désactivée n'est plus
+  organisations depuis sa fiche (date d'inscription facultative) ou en cochant
+  ses organisations dans le questionnaire de recensement. Une organisation désactivée n'est plus
   proposée mais garde ses inscrits.
 - **Tableau de bord** : avancement du recensement par APV (familles, familles vérifiées, personnes, hommes / femmes).
 - **Bilinguisme** : textes dans `locales/fr/main.ftl` et `locales/mg/main.ftl` (format Fluent).
