@@ -126,6 +126,7 @@ pub struct Personne {
     pub date_depart: Option<NaiveDate>,
     pub telephone: Option<String>,
     pub profession: Option<String>,
+    pub pratiquant: Option<bool>,
     pub modifie_le: DateTime<Utc>,
     pub version: i32,
 }

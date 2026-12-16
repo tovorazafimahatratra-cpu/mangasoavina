@@ -12,6 +12,7 @@
     {% if personne.date_naissance.is_some() %} · {{ ctx.tr.t("personne-nee-le") }} {{ ctx.tr.date(personne.date_naissance) }}{% endif %}
     {% if let Some(a) = personne.age() %} ({{ ctx.tr.t1("age-ans", "n", a) }}){% endif %}</p>
   <p class="meta">{{ ctx.tr.t("champ-confession") }} : {{ personne.confession }}
+    · {{ ctx.tr.t("champ-pratiquant") }} : {% match personne.pratiquant %}{% when Some(true) %}{{ ctx.tr.t("oui") }}{% when Some(false) %}{{ ctx.tr.t("non") }}{% when None %}{{ ctx.tr.t("pratiquant-inconnu") }}{% endmatch %}
     {% if let Some(t) = personne.telephone %} · ☎ <a href="tel:{{ t }}">{{ t }}</a>{% endif %}
     {% if let Some(p) = personne.profession %} · {{ p }}{% endif %}</p>
   {% if personne.date_deces.is_some() %}<p>{{ ctx.tr.t("statut-decede") }} : {{ ctx.tr.date(personne.date_deces) }}</p>{% endif %}

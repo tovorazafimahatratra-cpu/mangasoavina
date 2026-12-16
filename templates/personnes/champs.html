@@ -13,6 +13,13 @@
 <label for="date_naissance">{{ ctx.tr.t("champ-date-naissance") }}</label>
 <input id="date_naissance" name="date_naissance" type="date" value="{{ form.date_naissance }}">
 
+<label>{{ ctx.tr.t("champ-pratiquant") }}</label>
+<div class="choix" role="radiogroup">
+  <label><input type="radio" name="pratiquant" value="oui" {% if form.pratiquant == "oui" %}checked{% endif %}> {{ ctx.tr.t("oui") }}</label>
+  <label><input type="radio" name="pratiquant" value="non" {% if form.pratiquant == "non" %}checked{% endif %}> {{ ctx.tr.t("non") }}</label>
+  <label><input type="radio" name="pratiquant" value="" {% if form.pratiquant.is_empty() %}checked{% endif %}> {{ ctx.tr.t("pratiquant-inconnu") }}</label>
+</div>
+
 <details>
   <summary>{{ ctx.tr.t("personne-autres-infos") }}</summary>
   <label for="confession">{{ ctx.tr.t("champ-confession") }}</label>

@@ -124,6 +124,19 @@ impl Utilisateur {
         )
     }
 
+    /// Statistiques de la paroisse : comptes à l'échelle de toute l'église.
+    pub fn peut_voir_statistiques(&self) -> bool {
+        self.quartier_id.is_none() && self.apv_id.is_none()
+    }
+
+    /// Bilan annuel (photo de l'année, chiffres des années passées, taux de participation).
+    pub fn peut_saisir_bilan(&self) -> bool {
+        matches!(
+            self.role,
+            RoleUtilisateur::Admin | RoleUtilisateur::Secretariat
+        )
+    }
+
     pub fn exiger(&self, autorise: bool) -> Resultat<()> {
         if autorise {
             Ok(())

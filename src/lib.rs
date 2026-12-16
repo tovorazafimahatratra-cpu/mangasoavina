@@ -15,6 +15,7 @@ pub mod organisations;
 pub mod perimetre;
 pub mod personnes;
 pub mod recensement;
+pub mod statistiques;
 pub mod territoire;
 pub mod utilisateurs;
 pub mod web;
@@ -164,6 +165,12 @@ pub fn app(etat: AppState) -> Router {
         .route(
             "/personnes/{id}/organisations/{oid}/retirer",
             post(organisations::retirer),
+        )
+        // Statistiques
+        .route("/statistiques", get(statistiques::page))
+        .route(
+            "/statistiques/bilan",
+            get(statistiques::page_bilan).post(statistiques::enregistrer_bilan),
         )
         // Administration
         .route(

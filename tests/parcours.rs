@@ -1327,3 +1327,195 @@ async fn numeros_des_faritra_et_apv(pool: PgPool) {
     assert!(pos("APV 215") < pos("Faritra 4"));
     assert!(pos("APV 401") < pos("APV 402"));
 }
+
+/// Cellules chiffrées de la ligne d'un tableau de statistiques.
+fn ligne_stat(corps: &str, libelle: &str) -> Vec<String> {
+    let debut = corps
+        .find(&format!("<th>{libelle}</th>"))
+        .unwrap_or_else(|| panic!("ligne « {libelle} » absente"));
+    let fin = debut + corps[debut..].find("</tr>").unwrap();
+    corps[debut..fin]
+        .split(r#"<td class="n">"#)
+        .skip(1)
+        .map(|c| {
+            c.split("</td>")
+                .next()
+                .unwrap()
+                .replace("<strong>", "")
+                .replace("</strong>", "")
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn statistiques_de_la_paroisse(pool: PgPool) {
+    use chrono::Datelike;
+    let t = preparer(&pool).await;
+    let annee = chrono::Utc::now().date_naive().year();
+    let debut_annee = format!("{annee}-01-01");
+    let naissance_bebe = format!("{}-12-01", annee - 1);
+    let antily: Uuid = sqlx::query_scalar("SELECT id FROM organisation WHERE nom = 'ANTILY'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let org_antily = format!("org_{antily}");
+
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+
+    // Faritra 1 : couple marié cette année avec une conjointe protestante
+    // (mariage mixte), un bébé baptisé à un mois.
+    let f1 = c.creer_famille("RAKOTO", t.apv1).await;
+    let membres = format!("/familles/{f1}/membres");
+    for champs in [
+        vec![
+            ("role", "chef"),
+            ("nom", "RAKOTO"),
+            ("sexe", "M"),
+            ("date_naissance", "1990-01-01"),
+            ("pratiquant", "oui"),
+            ("sac_bapteme", "1"),
+            ("sac_mariage", "1"),
+            ("sacdate_mariage", debut_annee.as_str()),
+            (org_antily.as_str(), "1"),
+        ],
+        vec![
+            ("role", "conjoint"),
+            ("nom", "RASOA"),
+            ("sexe", "F"),
+            ("confession", "protestante"),
+            ("pratiquant", "oui"),
+        ],
+        vec![
+            ("role", "enfant"),
+            ("nom", "RAKOTO"),
+            ("prenoms", "Bebe"),
+            ("sexe", "M"),
+            ("date_naissance", naissance_bebe.as_str()),
+            ("pratiquant", "non"),
+            ("sac_bapteme", "1"),
+            ("sacdate_bapteme", debut_annee.as_str()),
+        ],
+    ] {
+        let r = c.post(&membres, &champs).await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    // Faritra 2 : personne seule, non baptisée, pratique non renseignée.
+    let f2 = c.creer_famille("RABE", t.apv2).await;
+    let r = c
+        .post(
+            &format!("/familles/{f2}/membres"),
+            &[("role", "chef"), ("nom", "RABE"), ("sexe", "M")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+
+    // La fiche affiche la réponse « vient à la prière ».
+    let chef: Uuid =
+        sqlx::query_scalar("SELECT id FROM personne WHERE nom = 'RAKOTO' AND prenoms IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let r = c.get(&format!("/personnes/{chef}")).await;
+    assert!(r.corps.contains("Vient à la prière (tonga mivavaka) : Oui"));
+
+    let r = c.get("/statistiques").await;
+    assert_eq!(r.statut, StatusCode::OK, "{}", r.corps);
+    let corps = r.corps.replace('\n', "").replace("  ", "");
+    // Par Faritra : Quartier 1, Quartier 2, total (la protestante n'est pas comptée).
+    assert_eq!(ligne_stat(&corps, "Baptisés"), ["2", "0", "2"]);
+    assert_eq!(ligne_stat(&corps, "Non baptisés"), ["0", "1", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Pratiquants (viennent à la prière)"),
+        ["1", "0", "1"]
+    );
+    assert_eq!(
+        ligne_stat(&corps, "Pratique non renseignée"),
+        ["0", "1", "1"]
+    );
+    assert_eq!(ligne_stat(&corps, "Foyers"), ["1", "1", "2"]);
+    assert_eq!(ligne_stat(&corps, "Mariés à l&#39;église"), ["1", "0", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Personnes seules (tokantena)"),
+        ["0", "1", "1"]
+    );
+    assert_eq!(
+        ligne_stat(&corps, "Couples non mariés (tokatrano imaso)"),
+        ["0", "0", "0"]
+    );
+    // Sacrements de l'année : trois colonnes (deux années passées, l'année en cours).
+    assert_eq!(ligne_stat(&corps, "Baptême (0 - 1 an)"), ["0", "0", "1"]);
+    assert_eq!(ligne_stat(&corps, "Mariage mixte"), ["0", "0", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Mariage entre catholiques"),
+        ["0", "0", "0"]
+    );
+    // Organisations : membres de l'année en cours.
+    assert_eq!(ligne_stat(&corps, "ANTILY"), ["—", "—", "1", "—"]);
+
+    // Chiffres d'une année passée recopiés du rapport, et participation.
+    let passee = (annee - 1).to_string();
+    let r = c.get(&format!("/statistiques/bilan?annee={passee}")).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    let mbr = format!("mbr_{antily}");
+    let taux = format!("taux_{antily}");
+    let r = c
+        .post(
+            "/statistiques/bilan",
+            &[
+                ("annee", passee.as_str()),
+                ("ind_baptises", "7155"),
+                ("ind_non_baptises", "585"),
+                ("ind_mariage_catholiques", "43"),
+                (mbr.as_str(), "82"),
+                (taux.as_str(), "45"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let r = c.get(&format!("/statistiques?annee={passee}")).await;
+    let corps = r.corps.replace('\n', "").replace("  ", "");
+    let comparaison = &corps[corps
+        .find("Statistiques des chrétiens catholiques")
+        .unwrap()..];
+    let baptises = ligne_stat(comparaison, "Baptisés");
+    assert_eq!(baptises[4], "7155");
+    assert_eq!(baptises[5], "92,44%");
+    assert_eq!(ligne_stat(&corps, "Mariage entre catholiques")[2], "43");
+    assert_eq!(ligne_stat(&corps, "ANTILY"), ["—", "—", "82", "45%"]);
+
+    // Taux invalide refusé.
+    let r = c
+        .post(
+            "/statistiques/bilan",
+            &[("annee", passee.as_str()), (taux.as_str(), "150")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST);
+
+    // Photo de l'année en cours : les chiffres calculés sont enregistrés.
+    let r = c
+        .post(
+            "/statistiques/bilan",
+            &[("annee", annee.to_string().as_str())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let v: i32 = sqlx::query_scalar(
+        "SELECT valeur FROM bilan_annuel WHERE annee = $1 AND indicateur = 'familles'",
+    )
+    .bind(annee)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(v, 2);
+
+    // Réservé aux comptes de toute la paroisse.
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    assert_eq!(
+        resp.get("/statistiques").await.statut,
+        StatusCode::FORBIDDEN
+    );
+    assert!(!resp.get("/").await.corps.contains("/statistiques"));
+}

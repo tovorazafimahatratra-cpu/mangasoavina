@@ -37,6 +37,9 @@ pub struct FormPersonne {
     pub telephone: String,
     #[serde(default)]
     pub profession: String,
+    /// « Tonga mivavaka » : `oui`, `non` ou vide (non renseigné).
+    #[serde(default)]
+    pub pratiquant: String,
     #[serde(default)]
     pub role: String,
     /// Coché quand l'utilisateur confirme qu'il ne s'agit pas d'un doublon.
@@ -161,8 +164,8 @@ pub async fn inserer_personne(
 ) -> Resultat<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession, pratiquant)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(&saisie.nom)
@@ -172,6 +175,7 @@ pub async fn inserer_personne(
     .bind(&saisie.confession)
     .bind(&saisie.telephone)
     .bind(&saisie.profession)
+    .bind(saisie.pratiquant)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -218,6 +222,24 @@ pub struct Saisie {
     pub confession: String,
     pub telephone: Option<String>,
     pub profession: Option<String>,
+    pub pratiquant: Option<bool>,
+}
+
+/// Valeur du champ « tonga mivavaka ».
+pub fn lire_pratiquant(v: &str) -> Option<bool> {
+    match v.trim() {
+        "oui" => Some(true),
+        "non" => Some(false),
+        _ => None,
+    }
+}
+
+pub fn valeur_pratiquant(v: Option<bool>) -> String {
+    match v {
+        Some(true) => "oui".into(),
+        Some(false) => "non".into(),
+        None => String::new(),
+    }
 }
 
 pub fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<String>> {
@@ -256,6 +278,7 @@ pub fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<
         confession: texte(&form.confession).unwrap_or_else(|| "catholique".into()),
         telephone: texte(&form.telephone),
         profession: texte(&form.profession),
+        pratiquant: lire_pratiquant(&form.pratiquant),
     })
 }
 
@@ -604,7 +627,7 @@ struct PageFiche {
 async fn charger_personne(etat: &AppState, id: Uuid) -> Resultat<Personne> {
     sqlx::query_as::<_, Personne>(
         "SELECT id, nom, prenoms, sexe, date_naissance, confession, statut, date_deces,
-                date_depart, telephone, profession, modifie_le, version
+                date_depart, telephone, profession, pratiquant, modifie_le, version
          FROM personne WHERE id = $1",
     )
     .bind(id)
@@ -699,6 +722,7 @@ pub async fn modifier(
         confession: p.confession,
         telephone: p.telephone.unwrap_or_default(),
         profession: p.profession.unwrap_or_default(),
+        pratiquant: valeur_pratiquant(p.pratiquant),
         version: p.version.to_string(),
         ..Default::default()
     };
@@ -732,7 +756,7 @@ pub async fn enregistrer(
     let mut tx = etat.pool.begin().await?;
     let n = sqlx::query(
         "UPDATE personne SET nom = $2, prenoms = $3, sexe = $4, date_naissance = $5, confession = $6,
-                telephone = $7, profession = $8, modifie_le = now(), version = version + 1
+                telephone = $7, profession = $8, pratiquant = $10, modifie_le = now(), version = version + 1
          WHERE id = $1 AND version = $9",
     )
     .bind(id)
@@ -744,6 +768,7 @@ pub async fn enregistrer(
     .bind(&s.telephone)
     .bind(&s.profession)
     .bind(form.version())
+    .bind(s.pratiquant)
     .execute(&mut *tx)
     .await?
     .rows_affected();

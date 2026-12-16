@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("stat-bilan-titre") }} {{ annee }}{% endblock %}
+{% block contenu %}
+<p class="meta"><a href="/statistiques?annee={{ annee }}">← {{ ctx.tr.t("stat-titre") }}</a></p>
+<h1>{{ ctx.tr.t("stat-bilan-titre") }} {{ annee }}</h1>
+{% if courante %}
+<p class="carte">{{ ctx.tr.t("stat-bilan-courante-aide") }}</p>
+{% else %}
+<p class="carte">{{ ctx.tr.t("stat-bilan-passee-aide") }}</p>
+{% endif %}
+<form method="post" action="/statistiques/bilan">
+<input type="hidden" name="annee" value="{{ annee }}">
+
+<h2>{{ ctx.tr.t("stat-comparaison") }}</h2>
+<div class="defile"><table>
+  <thead><tr><th>{{ ctx.tr.t("stat-kristianina") }}</th><th class="n">{{ ctx.tr.t("stat-isa") }}</th></tr></thead>
+  <tbody>
+  {% for c in population %}
+  <tr><th><label for="ind_{{ c.code }}">{{ ctx.tr.t(c.cle) }}</label></th>
+    <td class="n">{% if courante %}{{ c.calcule }}{% else %}<input id="ind_{{ c.code }}" name="ind_{{ c.code }}" inputmode="numeric" pattern="[0-9]*" value="{{ c.valeur }}">{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>{{ ctx.tr.t("stat-sacrements") }}</h2>
+<div class="defile"><table>
+  <thead><tr><th>{{ ctx.tr.t("stat-sakramenta") }}</th><th class="n">{{ ctx.tr.t("stat-isa") }}</th></tr></thead>
+  <tbody>
+  {% for c in sacrements %}
+  <tr><th><label for="ind_{{ c.code }}">{{ ctx.tr.t(c.cle) }}</label></th>
+    <td class="n">{% if courante %}{{ c.calcule }}{% else %}<input id="ind_{{ c.code }}" name="ind_{{ c.code }}" inputmode="numeric" pattern="[0-9]*" value="{{ c.valeur }}" placeholder="{{ c.calcule }}">{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>{{ ctx.tr.t("stat-organisations") }}</h2>
+<div class="defile"><table>
+  <thead><tr><th>{{ ctx.tr.t("champ-categorie") }}</th><th>{{ ctx.tr.t("stat-karazany") }}</th>
+    <th class="n">{{ ctx.tr.t("stat-mpikambana") }}</th><th class="n">{{ ctx.tr.t("stat-fahavitrihana") }} (%)</th></tr></thead>
+  <tbody>
+  {% for o in organisations %}
+  <tr><td>{{ o.categorie }}</td><th>{{ o.nom }}</th>
+    <td class="n">{% if courante %}{{ o.calcule }}{% else %}<input name="mbr_{{ o.id }}" inputmode="numeric" pattern="[0-9]*" value="{{ o.membres }}" aria-label="{{ o.nom }} : {{ ctx.tr.t("stat-mpikambana") }}">{% endif %}</td>
+    <td class="n"><input name="taux_{{ o.id }}" inputmode="numeric" pattern="[0-9]*" value="{{ o.fahavitrihana }}" aria-label="{{ o.nom }} : {{ ctx.tr.t("stat-fahavitrihana") }}"></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="actions"><button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+</form>
+{% endblock %}
