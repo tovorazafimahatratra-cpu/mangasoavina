@@ -94,6 +94,7 @@ pub async fn liste(
          WHERE ($1::uuid IS NULL OR a.quartier_id = $1) AND ($2::uuid IS NULL OR a.id = $2)
            AND ($3::uuid IS NULL OR a.id = $3)
            AND ($4::text IS NULL
+                OR f.numero = $6
                 OR f_unaccent(lower(f.nom_usuel)) LIKE f_unaccent(lower($4))
                 OR EXISTS (SELECT 1 FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                             WHERE af.famille_id = f.id AND af.fin IS NULL
@@ -107,6 +108,7 @@ pub async fn liste(
     .bind(apv)
     .bind(recherche)
     .bind(LIMITE_LISTE + 1)
+    .bind(crate::identification::numero_du_code(&filtre.q))
     .fetch_all(&etat.pool)
     .await?;
     let mut familles = familles;
@@ -144,16 +146,29 @@ pub struct Famille {
     pub apv_id: Uuid,
     pub apv_nom: String,
     pub quartier_nom: String,
+    /// Numéro d'identification attribué à la création.
+    pub numero: i64,
+    pub eglise_code: String,
+    pub eglise_nom: String,
 }
 
-async fn charger_famille(etat: &AppState, id: Uuid) -> Resultat<Famille> {
+impl Famille {
+    /// Code d'identification imprimé sous le QR code, ex. `MGS-00042`.
+    pub fn code(&self) -> String {
+        crate::identification::code_famille(&self.eglise_code, self.numero)
+    }
+}
+
+pub async fn charger_famille(etat: &AppState, id: Uuid) -> Resultat<Famille> {
     sqlx::query_as::<_, Famille>(
         "SELECT f.id, f.nom_usuel, f.repere_adresse, f.telephone, f.verifiee_le, f.version,
-                a.id AS apv_id, a.nom AS apv_nom, q.nom AS quartier_nom
+                a.id AS apv_id, a.nom AS apv_nom, q.nom AS quartier_nom,
+                f.numero, e.code AS eglise_code, e.nom AS eglise_nom
          FROM famille f
          JOIN famille_apv fa ON fa.famille_id = f.id AND fa.fin IS NULL
          JOIN apv a ON a.id = fa.apv_id
          JOIN quartier q ON q.id = a.quartier_id
+         JOIN eglise e ON e.id = q.eglise_id
          WHERE f.id = $1",
     )
     .bind(id)
@@ -235,15 +250,19 @@ struct PageFiche {
     historique: Vec<HistoriqueApv>,
     apvs: Vec<ApvAvecQuartier>,
     aujourd_hui: String,
+    /// QR code d'identification de la famille (SVG).
+    qr: String,
 }
 
 pub async fn fiche(
     State(etat): State<AppState>,
     u: Utilisateur,
+    entetes: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Resultat<Response> {
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
+    let qr = crate::identification::qr_famille(&etat, &entetes, &famille)?;
     let tous = membres_famille(&etat.pool, id).await?;
     let (membres, anciens): (Vec<_>, Vec<_>) = tous.into_iter().partition(|m| m.fin.is_none());
     let historique = sqlx::query_as::<_, HistoriqueApv>(
@@ -272,6 +291,7 @@ pub async fn fiche(
         historique,
         apvs,
         aujourd_hui: valeur_date(&Some(aujourd_hui())),
+        qr,
     })
 }
 

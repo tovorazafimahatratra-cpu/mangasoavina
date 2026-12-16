@@ -112,3 +112,20 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 .marque { display: inline-flex; align-items: center; gap: .6rem; }
 .marque .logo { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 2px; flex: 0 0 auto; }
 .logo-connexion { display: block; margin: 0 auto 1rem; width: 140px; height: 140px; border-radius: 50%; }
+
+/* Identification de la famille : numéro et QR code. */
+.identification { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.identification p { margin: 0 0 .3rem; }
+.qr svg { display: block; width: 140px; height: 140px; }
+.numero-famille { font-size: 1.4rem; font-weight: 700; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+.carte-famille { background: #fff; border: 2px solid var(--bleu); border-radius: var(--rayon); padding: 1.2rem; max-width: 340px; margin: 0 auto; text-align: center; }
+.carte-famille p { margin: .25rem 0; }
+.carte-famille .qr svg { width: 220px; height: 220px; margin: .5rem auto; }
+.carte-famille .eglise { font-weight: 600; color: var(--bleu); }
+.carte-famille .nom { font-size: 1.15rem; font-weight: 700; }
+@media print {
+  .entete, .ecran-seulement { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0; }
+  .carte-famille { border-color: #000; break-inside: avoid; }
+}

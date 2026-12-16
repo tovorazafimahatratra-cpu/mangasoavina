@@ -1145,3 +1145,66 @@ async fn liste_des_sacrements_de_la_paroisse(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut admin = Client::new(&pool);
+    admin.connexion("admin").await;
+    let f1 = admin.creer_famille("RAKOTO", t.apv1).await;
+    let f2 = admin.creer_famille("RABE", t.apv2).await;
+
+    // Numéro attribué automatiquement, dans l'ordre de création.
+    let r = admin.get(&format!("/familles/{f1}")).await;
+    assert!(r.corps.contains("TEST-00001"), "{}", r.corps);
+    assert!(r.corps.contains("<svg"));
+    assert!(r.corps.contains(&format!("/familles/{f1}/carte")));
+    assert!(
+        admin
+            .get(&format!("/familles/{f2}"))
+            .await
+            .corps
+            .contains("TEST-00002")
+    );
+
+    // Carte à imprimer.
+    let r = admin.get(&format!("/familles/{f1}/carte")).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains("TEST-00001") && r.corps.contains("<svg"));
+    assert!(r.corps.contains("Paroisse test"));
+
+    // Lien du QR code : ouvre la fiche.
+    let r = admin.get("/f/TEST-00002").await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/familles/{f2}").as_str())
+    );
+    assert_eq!(
+        admin.get("/f/TEST-00099").await.statut,
+        StatusCode::NOT_FOUND
+    );
+
+    // Recherche par numéro dans la liste.
+    let r = admin.get("/familles?q=TEST-00002").await;
+    assert!(r.corps.contains("RABE") && !r.corps.contains("RAKOTO"));
+
+    // Hors connexion : renvoi vers la connexion.
+    let mut anonyme = Client::new(&pool);
+    let r = anonyme.get("/f/TEST-00001").await;
+    assert_eq!(r.location.as_deref(), Some("/connexion"));
+
+    // Hors périmètre : la famille d'un autre quartier reste invisible.
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    assert_eq!(
+        resp.get("/f/TEST-00002").await.statut,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        resp.get(&format!("/familles/{f2}/carte")).await.statut,
+        StatusCode::NOT_FOUND
+    );
+    let r = resp.get("/f/TEST-00001").await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+}

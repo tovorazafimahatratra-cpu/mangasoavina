@@ -8,6 +8,7 @@ pub mod config;
 pub mod erreur;
 pub mod familles;
 pub mod i18n;
+pub mod identification;
 pub mod init;
 pub mod modele;
 pub mod organisations;
@@ -113,6 +114,8 @@ pub fn app(etat: AppState) -> Router {
             get(familles::fiche).post(familles::enregistrer),
         )
         .route("/familles/{id}/modifier", get(familles::modifier))
+        .route("/familles/{id}/carte", get(identification::carte))
+        .route("/f/{code}", get(identification::ouvrir))
         .route("/familles/{id}/verifier", post(familles::verifier))
         .route("/familles/{id}/demenager", post(familles::demenager))
         .route("/familles/{id}/membres", post(personnes::ajouter_membre))

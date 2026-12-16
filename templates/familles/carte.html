@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("famille-carte-qr") }} · {{ famille.nom_usuel }}{% endblock %}
+{% block contenu %}
+<p class="meta ecran-seulement"><a href="/familles/{{ famille.id }}">{{ famille.nom_usuel }}</a> › {{ ctx.tr.t("famille-carte-qr") }}</p>
+<div class="carte-famille">
+  <p class="eglise">{{ famille.eglise_nom }}</p>
+  <div class="qr">{{ qr|safe }}</div>
+  <p class="numero-famille">{{ famille.code() }}</p>
+  <p class="nom">{{ famille.nom_usuel }}</p>
+  {% if let Some(c) = chef %}<p>{{ ctx.tr.t("role-famille-chef") }} : {{ c }}</p>{% endif %}
+  <p class="meta">{{ famille.quartier_nom }} / {{ famille.apv_nom }}</p>
+</div>
+<div class="actions ecran-seulement">
+  <button class="bouton" type="button" data-imprimer>{{ ctx.tr.t("action-imprimer") }}</button>
+  <a class="bouton secondaire" href="/familles/{{ famille.id }}">{{ ctx.tr.t("action-retour") }}</a>
+</div>
+{% endblock %}

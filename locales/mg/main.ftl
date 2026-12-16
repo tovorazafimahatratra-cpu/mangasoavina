@@ -87,7 +87,7 @@ role-utilisateur-resp_apv = Tompon'andraikitry ny APV
 ## Familles
 familles-titre = Fianakaviana
 familles-recherche = Hikaroka
-familles-recherche-aide = Anaran'ny fianakaviana na mpikambana
+familles-recherche-aide = Anaran'ny fianakaviana, mpikambana na laharana
 familles-tous-apv = APV rehetra
 familles-compte = Fianakaviana { $n }
 familles-limite = hamarino kokoa ny fikarohana hahitana ny sisa
@@ -104,6 +104,11 @@ famille-anciens-membres = Mpikambana taloha
 famille-historique-apv = Tantaran'ny APV
 famille-demenager = Hifindra APV
 famille-nouvel-apv = APV vaovao
+famille-numero = Laharan'ny fianakaviana
+famille-qr-aide = Skaneo ity QR code ity hanokafana mivantana ny antontan'ny fianakaviana.
+famille-carte-qr = Karatra QR atonta
+action-imprimer = Atonta
+action-retour = Hiverina
 
 ## Membres et personnes
 membre-ajouter = Hanampy mpikambana

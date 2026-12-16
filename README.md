@@ -26,6 +26,10 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
   historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
   (une fiche modifiée entre-temps n'est jamais écrasée).
+- **Identification des familles** : chaque famille reçoit un numéro (`MGS-00042`, code de l'église
+  et numéro d'ordre) et un QR code affiché sur sa fiche. Scanné avec une tablette ou un téléphone, il ouvre
+  la fiche de la famille (connexion et périmètre exigés). Une carte à imprimer reprend le QR code, le numéro,
+  le nom de la famille, le chef de famille et l'APV. La liste des familles se recherche aussi par numéro.
 - **Sacrements** : référentiel bilingue en base (Batemy, Katekomena, Konfesy I, Komonio I,
   Fankaherezana, Mariazy, Mariazy « Disparite de culte »…), saisie des sacrements reçus (date, paroisse,
   officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
