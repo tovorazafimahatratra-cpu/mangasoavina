@@ -2,6 +2,7 @@
 {% block titre %}{{ ctx.tr.t("connexion-titre") }}{% endblock %}
 {% block contenu %}
 <div class="carte connexion">
+  <img class="logo-connexion" src="/static/logo-512.png" alt="Paroasy Trinite Masina Mangasoavina" width="140" height="140">
   <h1>{{ ctx.tr.t("connexion-titre") }}</h1>
   {% if let Some(e) = erreur %}<p class="erreurs" role="alert">{{ e }}</p>{% endif %}
   <form method="post" action="/connexion">

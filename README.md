@@ -26,7 +26,8 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
   historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
   (une fiche modifiée entre-temps n'est jamais écrasée).
-- **Sacrements** : référentiel bilingue en base, saisie des sacrements reçus (date, paroisse,
+- **Sacrements** : référentiel bilingue en base (Batemy, Katekomena, Konfesy I, Komonio I,
+  Fankaherezana, Mariazy, Mariazy « Disparite de culte »…), saisie des sacrements reçus (date, paroisse,
   officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
   les responsables du recensement enregistrent des sacrements « déclarés ».
 - **Organisations chrétiennes** : référentiel par catégorie (FIKAMBANANA MASINA, VAOMIRAN'ASA,

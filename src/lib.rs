@@ -73,6 +73,8 @@ async fn statique(
             include_bytes!("../static/app.css"),
         ),
         "icone.svg" => ("image/svg+xml", include_bytes!("../static/icone.svg")),
+        "logo-192.png" => ("image/png", include_bytes!("../static/logo-192.png")),
+        "logo-512.png" => ("image/png", include_bytes!("../static/logo-512.png")),
         _ => return axum::http::StatusCode::NOT_FOUND.into_response(),
     };
     (

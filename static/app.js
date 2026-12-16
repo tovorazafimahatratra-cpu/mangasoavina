@@ -24,12 +24,15 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("DOMContentLoaded", majPerimetre);
 
-// Pas de mariage proposé pour un enfant ou une personne à charge.
+// Pas de catéchuménat adulte ni de mariage pour un enfant ou une personne à charge.
 function majSacrementsSelonRole() {
   const role = document.querySelector("select[name=role]");
-  const mariage = document.querySelector('[data-sacrement="mariage"]');
-  if (!role || !mariage) return;
-  mariage.hidden = role.value === "enfant" || role.value === "a_charge";
+  if (!role) return;
+  const enfant = role.value === "enfant" || role.value === "a_charge";
+  for (const code of ["katekomena", "mariage", "mariage_disparite"]) {
+    const bloc = document.querySelector(`[data-sacrement="${code}"]`);
+    if (bloc) bloc.hidden = enfant;
+  }
 }
 document.addEventListener("change", (e) => {
   if (e.target.name === "role") majSacrementsSelonRole();
