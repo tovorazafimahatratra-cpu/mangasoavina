@@ -122,7 +122,7 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 .carte-famille p { margin: .25rem 0; }
 .carte-famille .qr svg { width: 220px; height: 220px; margin: .5rem auto; }
 .carte-famille .eglise { font-weight: 600; color: var(--bleu); }
-.carte-famille .nom { font-size: 1.15rem; font-weight: 700; }
+.carte-famille .numero-famille { font-size: 1.6rem; }
 @media print {
   .entete, .ecran-seulement { display: none !important; }
   body { background: #fff; }

@@ -105,6 +105,7 @@ famille-historique-apv = Tantaran'ny APV
 famille-demenager = Hifindra APV
 famille-nouvel-apv = APV vaovao
 famille-numero = Laharan'ny fianakaviana
+famille-numero-sans-apv = Homena laharana ny fianakaviana rehefa misy laharana ny APV misy azy (pejy Faritra sy APV).
 famille-qr-aide = Skaneo ity QR code ity hanokafana mivantana ny antontan'ny fianakaviana.
 famille-carte-qr = Karatra QR atonta
 action-imprimer = Atonta

@@ -40,6 +40,14 @@ pub struct LigneFamille {
     pub quartier_nom: String,
     pub chef: Option<String>,
     pub membres: i64,
+    pub apv_numero: Option<i32>,
+    pub numero: i32,
+}
+
+impl LigneFamille {
+    pub fn code(&self) -> Option<String> {
+        crate::identification::code_famille(self.apv_numero, self.numero)
+    }
 }
 
 #[derive(Template)]
@@ -76,10 +84,11 @@ pub async fn liste(
     Query(filtre): Query<Filtre>,
 ) -> Resultat<Response> {
     let recherche = texte(&filtre.q).map(|q| motif_like(&q));
+    let code = crate::identification::numero_du_code(&filtre.q);
     let apv = uuid_opt(&filtre.apv)?;
     let familles = sqlx::query_as::<_, LigneFamille>(
         "SELECT f.id, f.nom_usuel, f.repere_adresse, f.verifiee_le,
-                a.nom AS apv_nom, q.nom AS quartier_nom,
+                a.nom AS apv_nom, q.nom AS quartier_nom, a.numero AS apv_numero, fa.numero,
                 (SELECT p.nom || coalesce(' ' || p.prenoms, '')
                    FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                   WHERE af.famille_id = f.id AND af.fin IS NULL AND af.role = 'chef'
@@ -94,7 +103,7 @@ pub async fn liste(
          WHERE ($1::uuid IS NULL OR a.quartier_id = $1) AND ($2::uuid IS NULL OR a.id = $2)
            AND ($3::uuid IS NULL OR a.id = $3)
            AND ($4::text IS NULL
-                OR f.numero = $6
+                OR (a.numero = $6 AND fa.numero = $7)
                 OR f_unaccent(lower(f.nom_usuel)) LIKE f_unaccent(lower($4))
                 OR EXISTS (SELECT 1 FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                             WHERE af.famille_id = f.id AND af.fin IS NULL
@@ -108,7 +117,8 @@ pub async fn liste(
     .bind(apv)
     .bind(recherche)
     .bind(LIMITE_LISTE + 1)
-    .bind(crate::identification::numero_du_code(&filtre.q))
+    .bind(code.map(|c| c.0))
+    .bind(code.map(|c| c.1))
     .fetch_all(&etat.pool)
     .await?;
     let mut familles = familles;
@@ -146,16 +156,28 @@ pub struct Famille {
     pub apv_id: Uuid,
     pub apv_nom: String,
     pub quartier_nom: String,
-    /// Numéro d'identification attribué à la création.
-    pub numero: i64,
-    pub eglise_code: String,
+    pub quartier_numero: Option<i32>,
+    pub apv_numero: Option<i32>,
+    /// Numéro d'ordre de la famille dans son APV.
+    pub numero: i32,
     pub eglise_nom: String,
 }
 
 impl Famille {
-    /// Code d'identification imprimé sous le QR code, ex. `MGS-00042`.
-    pub fn code(&self) -> String {
-        crate::identification::code_famille(&self.eglise_code, self.numero)
+    /// Numéro d'identification imprimé avec le QR code, ex. `201-001`.
+    /// Absent tant que l'APV n'a pas de numéro.
+    pub fn code(&self) -> Option<String> {
+        crate::identification::code_famille(self.apv_numero, self.numero)
+    }
+
+    /// « Faritra 2 · Ambohimanarina » (sans répéter le numéro déjà dans le nom).
+    pub fn faritra(&self) -> String {
+        crate::identification::libelle("Faritra", self.quartier_numero, &self.quartier_nom)
+    }
+
+    /// « APV 201 · Masindahy Jozefa ».
+    pub fn apv(&self) -> String {
+        crate::identification::libelle("APV", self.apv_numero, &self.apv_nom)
     }
 }
 
@@ -163,7 +185,7 @@ pub async fn charger_famille(etat: &AppState, id: Uuid) -> Resultat<Famille> {
     sqlx::query_as::<_, Famille>(
         "SELECT f.id, f.nom_usuel, f.repere_adresse, f.telephone, f.verifiee_le, f.version,
                 a.id AS apv_id, a.nom AS apv_nom, q.nom AS quartier_nom,
-                f.numero, e.code AS eglise_code, e.nom AS eglise_nom
+                q.numero AS quartier_numero, a.numero AS apv_numero, fa.numero, e.nom AS eglise_nom
          FROM famille f
          JOIN famille_apv fa ON fa.famille_id = f.id AND fa.fin IS NULL
          JOIN apv a ON a.id = fa.apv_id
@@ -251,7 +273,7 @@ struct PageFiche {
     apvs: Vec<ApvAvecQuartier>,
     aujourd_hui: String,
     /// QR code d'identification de la famille (SVG).
-    qr: String,
+    qr: Option<String>,
 }
 
 pub async fn fiche(

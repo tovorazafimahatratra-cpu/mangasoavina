@@ -1,5 +1,5 @@
 //! Identification des familles par QR code : chaque famille a un numéro
-//! (`MGS-00042`) et un QR code qui ouvre sa fiche une fois scanné.
+//! (`201-001` : numéro de l'APV et numéro d'ordre dans l'APV) et un QR code qui ouvre sa fiche une fois scanné.
 //! La fiche reste soumise à la connexion et au périmètre de l'utilisateur.
 
 use askama::Template;
@@ -17,18 +17,33 @@ use crate::familles::{Famille, charger_famille};
 use crate::perimetre::verifier_famille;
 use crate::web::{Ctx, html};
 
-/// Code lisible d'une famille : code de l'église et numéro sur 5 chiffres.
-pub fn code_famille(eglise_code: &str, numero: i64) -> String {
-    format!("{eglise_code}-{numero:05}")
+/// Numéro d'une famille : numéro de l'APV et numéro d'ordre sur 3 chiffres
+/// (`201-001`). Absent tant que l'APV n'a pas de numéro.
+pub fn code_famille(apv_numero: Option<i32>, numero: i32) -> Option<String> {
+    apv_numero.map(|a| format!("{a}-{numero:03}"))
 }
 
-/// Numéro contenu dans un code (`MGS-00042` ou `42`).
-pub fn numero_du_code(code: &str) -> Option<i64> {
-    code.trim()
-        .rsplit('-')
-        .next()
-        .and_then(|n| n.parse::<i64>().ok())
-        .filter(|n| *n > 0)
+/// Numéro d'APV et numéro d'ordre lus dans un code (`201-001`, `APV 201-1`).
+pub fn numero_du_code(code: &str) -> Option<(i32, i32)> {
+    let code = code.trim();
+    let code = match code.get(..3) {
+        Some(p) if p.eq_ignore_ascii_case("apv") => code[3..].trim_start(),
+        _ => code,
+    };
+    let (apv, numero) = code.split_once('-')?;
+    let apv = apv.trim().parse::<i32>().ok().filter(|n| *n > 0)?;
+    let numero = numero.trim().parse::<i32>().ok().filter(|n| *n > 0)?;
+    Some((apv, numero))
+}
+
+/// « APV 201 · Masindahy Jozefa » ; le numéro n'est pas répété quand le nom
+/// est déjà « APV 201 ».
+pub fn libelle(prefixe: &str, numero: Option<i32>, nom: &str) -> String {
+    match numero {
+        Some(n) if nom.eq_ignore_ascii_case(&format!("{prefixe} {n}")) => nom.to_owned(),
+        Some(n) => format!("{prefixe} {n} · {nom}"),
+        None => nom.to_owned(),
+    }
 }
 
 /// Adresse du site telle que l'utilisateur l'a ouverte (même hôte que le
@@ -63,13 +78,16 @@ pub fn qr_svg(contenu: &str) -> Resultat<String> {
         .build())
 }
 
-/// QR code d'une famille : lien court vers sa fiche.
-pub fn qr_famille(etat: &AppState, entetes: &HeaderMap, famille: &Famille) -> Resultat<String> {
-    qr_svg(&format!(
-        "{}/f/{}",
-        adresse_site(etat, entetes),
-        famille.code()
-    ))
+/// QR code d'une famille : lien court vers sa fiche (absent sans numéro d'APV).
+pub fn qr_famille(
+    etat: &AppState,
+    entetes: &HeaderMap,
+    famille: &Famille,
+) -> Resultat<Option<String>> {
+    famille
+        .code()
+        .map(|code| qr_svg(&format!("{}/f/{code}", adresse_site(etat, entetes))))
+        .transpose()
 }
 
 /// Lien scanné : ouvre la fiche de la famille.
@@ -78,12 +96,18 @@ pub async fn ouvrir(
     u: Utilisateur,
     Path(code): Path<String>,
 ) -> Resultat<Response> {
-    let numero = numero_du_code(&code).ok_or(AppError::Introuvable)?;
-    let id: Uuid = sqlx::query_scalar("SELECT id FROM famille WHERE numero = $1")
-        .bind(numero)
-        .fetch_optional(&etat.pool)
-        .await?
-        .ok_or(AppError::Introuvable)?;
+    let (apv, numero) = numero_du_code(&code).ok_or(AppError::Introuvable)?;
+    // Un ancien rattachement compte aussi : la carte d'une famille qui a
+    // changé d'APV mène toujours à sa fiche.
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT fa.famille_id FROM famille_apv fa JOIN apv a ON a.id = fa.apv_id
+          WHERE a.numero = $1 AND fa.numero = $2",
+    )
+    .bind(apv)
+    .bind(numero)
+    .fetch_optional(&etat.pool)
+    .await?
+    .ok_or(AppError::Introuvable)?;
     verifier_famille(&etat.pool, &u, id).await?;
     Ok(Redirect::to(&format!("/familles/{id}")).into_response())
 }
@@ -93,8 +117,7 @@ pub async fn ouvrir(
 struct PageCarte {
     ctx: Ctx,
     famille: Famille,
-    chef: Option<String>,
-    qr: String,
+    qr: Option<String>,
 }
 
 /// Carte d'identification à imprimer (et à remettre à la famille).
@@ -106,20 +129,10 @@ pub async fn carte(
 ) -> Resultat<Response> {
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
-    let chef: Option<String> = sqlx::query_scalar(
-        "SELECT p.nom || coalesce(' ' || p.prenoms, '')
-           FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
-          WHERE af.famille_id = $1 AND af.fin IS NULL AND af.role = 'chef'
-          ORDER BY af.debut LIMIT 1",
-    )
-    .bind(id)
-    .fetch_optional(&etat.pool)
-    .await?;
     let qr = qr_famille(&etat, &entetes, &famille)?;
     html(PageCarte {
         ctx: Ctx::new(&u, "familles"),
         famille,
-        chef,
         qr,
     })
 }
@@ -130,11 +143,25 @@ mod tests {
 
     #[test]
     fn code_et_numero() {
-        assert_eq!(code_famille("MGS", 42), "MGS-00042");
-        assert_eq!(numero_du_code("MGS-00042"), Some(42));
-        assert_eq!(numero_du_code(" 42 "), Some(42));
-        assert_eq!(numero_du_code("MGS-abc"), None);
-        assert_eq!(numero_du_code("0"), None);
+        assert_eq!(code_famille(Some(201), 1).as_deref(), Some("201-001"));
+        assert_eq!(code_famille(Some(201), 1234).as_deref(), Some("201-1234"));
+        assert_eq!(code_famille(None, 1), None);
+        assert_eq!(numero_du_code("201-001"), Some((201, 1)));
+        assert_eq!(numero_du_code(" APV 201-12 "), Some((201, 12)));
+        assert_eq!(numero_du_code("apv201-3"), Some((201, 3)));
+        assert_eq!(numero_du_code("201"), None);
+        assert_eq!(numero_du_code("Jean-Pierre"), None);
+        assert_eq!(numero_du_code("201-0"), None);
+    }
+
+    #[test]
+    fn libelles() {
+        assert_eq!(
+            libelle("APV", Some(201), "Masindahy Jozefa"),
+            "APV 201 · Masindahy Jozefa"
+        );
+        assert_eq!(libelle("APV", Some(201), "APV 201"), "APV 201");
+        assert_eq!(libelle("APV", None, "Masindahy Jozefa"), "Masindahy Jozefa");
     }
 
     #[test]

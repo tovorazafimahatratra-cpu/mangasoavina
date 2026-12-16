@@ -114,6 +114,7 @@ famille-historique-apv = Historique des APV
 famille-demenager = Changer d'APV
 famille-nouvel-apv = Nouvel APV
 famille-numero = N° de famille
+famille-numero-sans-apv = Le numéro de la famille sera attribué dès que son APV aura un numéro (page Quartiers et APV).
 famille-qr-aide = Scannez ce QR code pour ouvrir directement la fiche de la famille.
 famille-carte-qr = Carte QR à imprimer
 action-imprimer = Imprimer
