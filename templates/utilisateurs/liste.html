@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("utilisateurs-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("utilisateurs-titre") }}</h1>
+<div class="actions"><a class="bouton" href="/utilisateurs/nouveau">{{ ctx.tr.t("utilisateur-nouveau") }}</a></div>
+<ul class="liste">
+{% for v in utilisateurs %}
+  <li class="carte">
+    <strong>{{ v.nom_complet }}</strong> <span class="meta">({{ v.identifiant }})</span>
+    {% if !v.actif %}<span class="pastille alerte">{{ ctx.tr.t("utilisateur-inactif") }}</span>{% endif %}
+    <br><span class="meta">{{ ctx.tr.role_utilisateur(v.role) }}{% if let Some(p) = v.perimetre %} · {{ p }}{% endif %}</span>
+    <details>
+      <summary>{{ ctx.tr.t("action-gerer") }}</summary>
+      <form class="en-ligne" method="post" action="/utilisateurs/{{ v.id }}/mot-de-passe">
+        <input name="mot_de_passe" type="password" minlength="12" autocomplete="new-password" required
+               placeholder="{{ ctx.tr.t("utilisateur-nouveau-mot-de-passe") }}" aria-label="{{ ctx.tr.t("utilisateur-nouveau-mot-de-passe") }}">
+        <button class="bouton secondaire">{{ ctx.tr.t("utilisateur-reinitialiser") }}</button>
+      </form>
+      <form method="post" action="/utilisateurs/{{ v.id }}/actif">
+        {% if v.actif %}
+        <input type="hidden" name="actif" value="false">
+        <div class="actions"><button class="bouton danger" data-confirmer="{{ ctx.tr.t("utilisateur-desactiver-confirmer") }}">{{ ctx.tr.t("utilisateur-desactiver") }}</button></div>
+        {% else %}
+        <input type="hidden" name="actif" value="true">
+        <div class="actions"><button class="bouton secondaire">{{ ctx.tr.t("utilisateur-activer") }}</button></div>
+        {% endif %}
+      </form>
+    </details>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,14 @@
+<details class="organisations-cochees" {% if organisations.ouvert %}open{% endif %}>
+  <summary>{{ ctx.tr.t("organisations-titre") }} <span class="meta">({{ ctx.tr.t("questionnaire-facultatif") }})</span></summary>
+  <p class="aide">{{ ctx.tr.t("questionnaire-organisations-aide") }}</p>
+  {% for c in organisations.categories %}
+  <fieldset>
+    <legend>{{ c.nom }}</legend>
+    <div class="grille-cases">
+    {% for o in c.organisations %}
+      <label class="case"><input type="checkbox" name="org_{{ o.id }}" value="1" {% if o.coche %}checked{% endif %}> {{ o.nom }}</label>
+    {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+</details>

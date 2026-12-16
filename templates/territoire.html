@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("territoire-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("territoire-titre") }}</h1>
+<p class="meta">{{ eglise }}</p>
+
+{% for q in quartiers %}
+<div class="carte">
+  <form class="en-ligne" method="post" action="/territoire/quartiers/{{ q.id }}">
+    <input name="nom" value="{{ q.nom }}" aria-label="{{ ctx.tr.t("champ-quartier") }}" required>
+    <button class="bouton secondaire">{{ ctx.tr.t("action-renommer") }}</button>
+  </form>
+  <ul>
+  {% for a in q.apvs %}
+    <li><form class="en-ligne" method="post" action="/territoire/apv/{{ a.id }}">
+      <input name="nom" value="{{ a.nom }}" aria-label="{{ ctx.tr.t("champ-apv") }}" required>
+      <span class="meta">{{ ctx.tr.t1("familles-compte", "n", a.familles) }}</span>
+      <button class="bouton secondaire">{{ ctx.tr.t("action-renommer") }}</button>
+    </form></li>
+  {% endfor %}
+  </ul>
+  <form class="en-ligne" method="post" action="/territoire/apv">
+    <input type="hidden" name="quartier_id" value="{{ q.id }}">
+    <input name="nom" placeholder="{{ ctx.tr.t("territoire-nouvel-apv") }}" aria-label="{{ ctx.tr.t("territoire-nouvel-apv") }}" required>
+    <button class="bouton">{{ ctx.tr.t("action-ajouter") }}</button>
+  </form>
+</div>
+{% endfor %}
+
+<div class="carte">
+  <h2>{{ ctx.tr.t("territoire-nouveau-quartier") }}</h2>
+  <form class="en-ligne" method="post" action="/territoire/quartiers">
+    <input name="nom" aria-label="{{ ctx.tr.t("territoire-nouveau-quartier") }}" required>
+    <button class="bouton">{{ ctx.tr.t("action-ajouter") }}</button>
+  </form>
+</div>
+{% endblock %}

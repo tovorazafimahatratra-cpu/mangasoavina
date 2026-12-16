@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("personne-modifier") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("personne-modifier") }}</h1>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+<form class="carte" method="post" action="/personnes/{{ personne_id }}">
+  <input type="hidden" name="version" value="{{ form.version }}">
+  {% include "personnes/champs.html" %}
+  <div class="actions">
+    <button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button>
+    <a class="bouton secondaire" href="/personnes/{{ personne_id }}">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+{% endblock %}

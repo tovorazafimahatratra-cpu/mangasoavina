@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("compte-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("compte-titre") }}</h1>
+{% if let Some(u) = ctx.utilisateur %}
+<div class="carte">
+  <p><strong>{{ u.nom_complet }}</strong> ({{ u.identifiant }})<br>
+  <span class="meta">{{ ctx.tr.role_utilisateur(u.role) }}</span></p>
+</div>
+{% endif %}
+<div class="carte">
+  <h2>{{ ctx.tr.t("compte-changer-mot-de-passe") }}</h2>
+  {% if let Some(m) = message %}<p class="succes" role="status">{{ m }}</p>{% endif %}
+  {% if let Some(e) = erreur %}<p class="erreurs" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/compte/mot-de-passe">
+    <label for="actuel">{{ ctx.tr.t("compte-actuel") }}</label>
+    <input id="actuel" name="actuel" type="password" autocomplete="current-password" required>
+    <label for="nouveau">{{ ctx.tr.t("compte-nouveau") }}</label>
+    <input id="nouveau" name="nouveau" type="password" autocomplete="new-password" minlength="12" required>
+    <p class="aide">{{ ctx.tr.t1("aide-mot-de-passe", "n", 12) }}</p>
+    <label for="confirmation">{{ ctx.tr.t("compte-confirmation") }}</label>
+    <input id="confirmation" name="confirmation" type="password" autocomplete="new-password" minlength="12" required>
+    <div class="actions"><button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("membre-ajouter") }}{% endblock %}
+{% block contenu %}
+<p class="meta"><a href="/familles/{{ famille_id }}">{{ famille_nom }}</a></p>
+<h1>{{ ctx.tr.t("membre-ajouter") }}</h1>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<form class="carte" method="post" action="/familles/{{ famille_id }}/membres">
+  {% if !doublons.is_empty() %}
+  <div class="avertissement" role="alert">
+    <p><strong>{{ ctx.tr.t("doublon-titre") }}</strong></p>
+    <ul>
+    {% for d in doublons %}
+      <li><a href="/personnes/{{ d.id }}" target="_blank">{{ d.nom }} {% if let Some(p) = d.prenoms %}{{ p }}{% endif %}</a>
+        {% if d.date_naissance.is_some() %} · {{ ctx.tr.date(d.date_naissance) }}{% endif %}
+        {% if let Some(f) = d.famille %} · {{ ctx.tr.t("doublon-famille") }} {{ f }}{% endif %}</li>
+    {% endfor %}
+    </ul>
+    <label class="choix"><span><input type="checkbox" name="confirmer_doublon" value="1" required> {{ ctx.tr.t("doublon-confirmer") }}</span></label>
+  </div>
+  {% endif %}
+
+  <label for="role">{{ ctx.tr.t("champ-role") }}</label>
+  <select id="role" name="role" required>
+    {% for r in roles %}
+    <option value="{{ r.code() }}" {% if form.role == r.code() %}selected{% endif %}>{{ ctx.tr.role_famille(r) }}</option>
+    {% endfor %}
+  </select>
+
+  {% include "personnes/champs.html" %}
+  {% include "personnes/sacrements_coches.html" %}
+  {% include "personnes/organisations_cochees.html" %}
+
+  <div class="actions">
+    <button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button>
+    <a class="bouton secondaire" href="/familles/{{ famille_id }}">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+
+<details class="carte">
+  <summary>{{ ctx.tr.t("membre-existant") }}</summary>
+  <p class="aide">{{ ctx.tr.t("membre-existant-aide") }}</p>
+  <label for="q-existant">{{ ctx.tr.t("familles-recherche") }}</label>
+  <input id="q-existant" name="q" type="search" autocomplete="off"
+         hx-get="/familles/{{ famille_id }}/membres/existant" hx-trigger="input changed delay:350ms" hx-target="#candidats">
+  <div id="candidats"></div>
+</details>
+{% endblock %}

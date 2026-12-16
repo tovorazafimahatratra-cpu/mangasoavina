@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("connexion-titre") }}{% endblock %}
+{% block contenu %}
+<div class="carte connexion">
+  <h1>{{ ctx.tr.t("connexion-titre") }}</h1>
+  {% if let Some(e) = erreur %}<p class="erreurs" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/connexion">
+    <label for="identifiant">{{ ctx.tr.t("connexion-identifiant") }}</label>
+    <input id="identifiant" name="identifiant" value="{{ identifiant }}" autocomplete="username" autocapitalize="none" required autofocus>
+    <label for="mot_de_passe">{{ ctx.tr.t("connexion-mot-de-passe") }}</label>
+    <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required>
+    <div class="actions"><button class="bouton">{{ ctx.tr.t("connexion-valider") }}</button></div>
+  </form>
+</div>
+{% endblock %}

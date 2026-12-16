@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block titre %}{{ personne.nom_complet() }}{% endblock %}
+{% block contenu %}
+{% if let Some(fid) = famille_courante %}
+<p class="meta"><a href="/familles/{{ fid }}">← {{ ctx.tr.t("personne-retour-famille") }}</a></p>
+{% endif %}
+<h1>{{ personne.nom_complet() }}
+  {% if personne.statut.code() != "actif" %}<span class="pastille alerte">{{ ctx.tr.statut(personne.statut) }}</span>{% endif %}
+</h1>
+<div class="carte">
+  <p>{{ ctx.tr.sexe(personne.sexe) }}
+    {% if personne.date_naissance.is_some() %} · {{ ctx.tr.t("personne-nee-le") }} {{ ctx.tr.date(personne.date_naissance) }}{% endif %}
+    {% if let Some(a) = personne.age() %} ({{ ctx.tr.t1("age-ans", "n", a) }}){% endif %}</p>
+  <p class="meta">{{ ctx.tr.t("champ-confession") }} : {{ personne.confession }}
+    {% if let Some(t) = personne.telephone %} · ☎ <a href="tel:{{ t }}">{{ t }}</a>{% endif %}
+    {% if let Some(p) = personne.profession %} · {{ p }}{% endif %}</p>
+  {% if personne.date_deces.is_some() %}<p>{{ ctx.tr.t("statut-decede") }} : {{ ctx.tr.date(personne.date_deces) }}</p>{% endif %}
+  {% if personne.date_depart.is_some() %}<p>{{ ctx.tr.t("statut-parti") }} : {{ ctx.tr.date(personne.date_depart) }}</p>{% endif %}
+  {% if ctx.peut_ecrire_recensement() %}
+  <div class="actions"><a class="bouton secondaire" href="/personnes/{{ personne.id }}/modifier">{{ ctx.tr.t("action-modifier") }}</a></div>
+  {% endif %}
+</div>
+
+<h2>{{ ctx.tr.t("sacrements-titre") }}</h2>
+{% if sacrements.is_empty() %}
+<p class="carte">{{ ctx.tr.t("sacrements-aucun") }}</p>
+{% else %}
+<div class="defile"><table>
+  <thead><tr><th>{{ ctx.tr.t("champ-sacrement") }}</th><th>{{ ctx.tr.t("champ-date") }}</th><th>{{ ctx.tr.t("champ-paroisse") }}</th><th>{{ ctx.tr.t("champ-registre") }}</th>{% if ctx.peut_ajouter_sacrements() %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for s in sacrements %}
+  <tr>
+    <td>{{ ctx.tr.libelle(s.libelle_fr, s.libelle_mg) }}{% if s.source == "declaration" %} <span class="pastille declare">{{ ctx.tr.t("sacrement-declare") }}</span>{% endif %}{% if let Some(o) = s.officiant %}<br><span class="meta">{{ o }}</span>{% endif %}</td>
+    <td>{{ ctx.tr.date(s.date_reception) }}</td>
+    <td>{% if let Some(p) = s.paroisse_lieu %}{{ p }}{% endif %}</td>
+    <td>{% if let Some(n) = s.numero_registre %}{{ n }}{% endif %}</td>
+    {% if ctx.peut_ecrire_sacrements() || (ctx.peut_ajouter_sacrements() && s.source == "declaration") %}
+    <td><form method="post" action="/personnes/{{ personne.id }}/sacrements/{{ s.id }}/supprimer">
+      <button class="lien-bouton" data-confirmer="{{ ctx.tr.t("confirmer-suppression") }}">{{ ctx.tr.t("action-supprimer") }}</button></form></td>
+    {% else if ctx.peut_ajouter_sacrements() %}<td></td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if ctx.peut_ajouter_sacrements() %}
+<details class="carte">
+  <summary>{{ ctx.tr.t("sacrement-ajouter") }}</summary>
+  {% if !ctx.peut_ecrire_sacrements() %}<p class="aide">{{ ctx.tr.t("sacrement-declare-aide") }}</p>{% endif %}
+  <form method="post" action="/personnes/{{ personne.id }}/sacrements">
+    <label for="sacrement_code">{{ ctx.tr.t("champ-sacrement") }}</label>
+    <select id="sacrement_code" name="sacrement_code" required>
+      {% for r in referentiel %}<option value="{{ r.code }}">{{ ctx.tr.libelle(r.libelle_fr, r.libelle_mg) }}</option>{% endfor %}
+    </select>
+    <label for="date_reception">{{ ctx.tr.t("champ-date") }}</label>
+    <input id="date_reception" name="date_reception" type="date" max="{{ aujourd_hui }}">
+    <label for="paroisse_lieu">{{ ctx.tr.t("champ-paroisse") }}</label>
+    <input id="paroisse_lieu" name="paroisse_lieu">
+    <label for="officiant">{{ ctx.tr.t("champ-officiant") }}</label>
+    <input id="officiant" name="officiant">
+    <label for="numero_registre">{{ ctx.tr.t("champ-registre") }}</label>
+    <input id="numero_registre" name="numero_registre">
+    <div class="actions"><button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+  </form>
+</details>
+{% endif %}
+
+<h2>{{ ctx.tr.t("organisations-titre") }}</h2>
+{% if adhesions.is_empty() %}
+<p class="carte">{{ ctx.tr.t("organisations-aucune") }}</p>
+{% else %}
+<ul class="liste organisations">
+{% for a in adhesions %}
+  <li class="en-ligne"><span><span class="titre">{{ a.organisation }}</span> <span class="pastille">{{ a.categorie }}</span>
+    {% if a.depuis.is_some() %}<br><span class="meta">{{ ctx.tr.t("champ-inscrit-depuis") }} {{ ctx.tr.date(a.depuis) }}</span>{% endif %}</span>
+    {% if ctx.peut_ecrire_recensement() %}
+    <form method="post" action="/personnes/{{ personne.id }}/organisations/{{ a.organisation_id }}/retirer">
+      <button class="lien-bouton" data-confirmer="{{ ctx.tr.t("organisation-retirer-confirmer") }}">{{ ctx.tr.t("action-retirer") }}</button></form>
+    {% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if ctx.peut_ecrire_recensement() %}
+<details class="carte">
+  <summary>{{ ctx.tr.t("organisations-inscrire") }}</summary>
+  {% if organisations_proposees.is_empty() %}
+  <p class="aide">{{ ctx.tr.t("organisations-toutes-inscrites") }}</p>
+  {% else %}
+  <form method="post" action="/personnes/{{ personne.id }}/organisations">
+    <label for="organisation_id">{{ ctx.tr.t("champ-organisation") }}</label>
+    <select id="organisation_id" name="organisation_id" required>
+      {% for c in organisations_proposees %}<optgroup label="{{ c.nom }}">
+        {% for o in c.organisations %}<option value="{{ o.id }}">{{ o.nom }}</option>{% endfor %}
+      </optgroup>{% endfor %}
+    </select>
+    <label for="depuis">{{ ctx.tr.t("champ-inscrit-depuis") }}</label>
+    <input id="depuis" name="depuis" type="date" max="{{ aujourd_hui }}">
+    <div class="actions"><button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+
+<h2>{{ ctx.tr.t("personne-familles") }}</h2>
+<ul class="liste">
+{% for a in appartenances %}
+  <li><a href="/familles/{{ a.famille_id }}"><span class="titre">{{ a.famille_nom }}</span>
+    <span class="pastille">{{ ctx.tr.role_famille(a.role) }}</span><br>
+    <span class="meta">{{ ctx.tr.date(Some(a.debut.clone())) }} → {% if a.fin.is_some() %}{{ ctx.tr.date(a.fin) }}{% else %}{{ ctx.tr.t("aujourd-hui") }}{% endif %}</span></a></li>
+{% endfor %}
+</ul>
+
+{% if ctx.peut_ecrire_recensement() %}
+<details class="carte">
+  <summary>{{ ctx.tr.t("personne-changer-statut") }}</summary>
+  <form method="post" action="/personnes/{{ personne.id }}/statut">
+    <label for="statut">{{ ctx.tr.t("champ-statut") }}</label>
+    <select id="statut" name="statut">
+      {% for s in statuts %}<option value="{{ s.code() }}" {% if s.code() == personne.statut.code() %}selected{% endif %}>{{ ctx.tr.statut(s) }}</option>{% endfor %}
+    </select>
+    <label for="date-statut">{{ ctx.tr.t("champ-date") }}</label>
+    <input id="date-statut" name="date" type="date" max="{{ aujourd_hui }}">
+    <p class="aide">{{ ctx.tr.t("aide-date-statut") }}</p>
+    <div class="actions"><button class="bouton secondaire">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+  </form>
+  {% if famille_courante.is_some() %}
+  {% if let Some(u) = ctx.utilisateur %}{% if u.quartier_id.is_none() && u.apv_id.is_none() %}
+  <form method="post" action="/personnes/{{ personne.id }}/quitter-famille">
+    <div class="actions"><button class="bouton danger" data-confirmer="{{ ctx.tr.t("personne-quitter-confirmer") }}">{{ ctx.tr.t("personne-quitter-famille") }}</button></div>
+  </form>
+  {% endif %}{% endif %}
+  {% endif %}
+</details>
+{% endif %}
+{% endblock %}

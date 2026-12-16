@@ -1,0 +1,5 @@
+<ol class="etapes" aria-label="{{ ctx.tr.t("questionnaire-progression") }}">
+  {% for e in etapes %}
+  <li class="{% if loop.index0 < courante %}faite{% else if loop.index0 == courante %}courante{% endif %}" {% if loop.index0 == courante %}aria-current="step"{% endif %}>{{ loop.index }}. {{ ctx.tr.t(e) }}</li>
+  {% endfor %}
+</ol>

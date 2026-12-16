@@ -1,0 +1,25 @@
+<label for="nom">{{ ctx.tr.t("champ-nom") }}</label>
+<input id="nom" name="nom" value="{{ form.nom }}" required autocapitalize="characters">
+
+<label for="prenoms">{{ ctx.tr.t("champ-prenoms") }}</label>
+<input id="prenoms" name="prenoms" value="{{ form.prenoms }}" autocapitalize="words">
+
+<label>{{ ctx.tr.t("champ-sexe") }}</label>
+<div class="choix" role="radiogroup">
+  <label><input type="radio" name="sexe" value="M" {% if form.sexe == "M" %}checked{% endif %} required> {{ ctx.tr.t("sexe-m") }}</label>
+  <label><input type="radio" name="sexe" value="F" {% if form.sexe == "F" %}checked{% endif %}> {{ ctx.tr.t("sexe-f") }}</label>
+</div>
+
+<label for="date_naissance">{{ ctx.tr.t("champ-date-naissance") }}</label>
+<input id="date_naissance" name="date_naissance" type="date" value="{{ form.date_naissance }}">
+
+<details>
+  <summary>{{ ctx.tr.t("personne-autres-infos") }}</summary>
+  <label for="confession">{{ ctx.tr.t("champ-confession") }}</label>
+  <input id="confession" name="confession" value="{{ form.confession }}" placeholder="{{ ctx.tr.t("confession-catholique") }}">
+  <p class="aide">{{ ctx.tr.t("aide-confession") }}</p>
+  <label for="telephone">{{ ctx.tr.t("champ-telephone") }}</label>
+  <input id="telephone" name="telephone" type="tel" inputmode="tel" value="{{ form.telephone }}">
+  <label for="profession">{{ ctx.tr.t("champ-profession") }}</label>
+  <input id="profession" name="profession" value="{{ form.profession }}">
+</details>

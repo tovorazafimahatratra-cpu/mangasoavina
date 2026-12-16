@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("familles-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("familles-titre") }}</h1>
+<form class="barre" method="get" action="/familles" role="search"
+      hx-get="/familles" hx-target="#resultats" hx-trigger="input changed delay:350ms from:#q, change from:#apv" hx-push-url="true" hx-indicator="#chargement">
+  <div>
+    <label for="q">{{ ctx.tr.t("familles-recherche") }}</label>
+    <input id="q" name="q" type="search" value="{{ filtre.q }}" placeholder="{{ ctx.tr.t("familles-recherche-aide") }}" autocomplete="off">
+  </div>
+  {% if apvs.len() > 1 %}
+  <div>
+    <label for="apv">{{ ctx.tr.t("champ-apv") }}</label>
+    <select id="apv" name="apv">
+      <option value="">{{ ctx.tr.t("familles-tous-apv") }}</option>
+      {% for a in apvs %}
+      <option value="{{ a.id }}" {% if filtre.apv == a.id.to_string() %}selected{% endif %}>{{ a.quartier_nom }} / {{ a.nom }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <noscript><button class="bouton secondaire">{{ ctx.tr.t("action-rechercher") }}</button></noscript>
+  {% if ctx.peut_ecrire_recensement() %}
+  <a class="bouton" href="/recensement/nouveau{% if !filtre.apv.is_empty() %}?apv={{ filtre.apv }}{% endif %}">{{ ctx.tr.t("famille-nouvelle") }}</a>
+  {% endif %}
+</form>
+<p id="chargement" class="htmx-indicator meta">…</p>
+<div id="resultats">
+{% include "familles/resultats.html" %}
+</div>
+{% endblock %}

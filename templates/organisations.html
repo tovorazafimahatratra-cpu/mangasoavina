@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("organisations-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("organisations-titre") }}</h1>
+<p class="meta">{{ ctx.tr.t("organisations-aide") }}</p>
+
+{% for c in categories %}
+<div class="carte">
+  <form class="en-ligne" method="post" action="/organisations/categories/{{ c.id }}">
+    <input name="nom" value="{{ c.nom }}" aria-label="{{ ctx.tr.t("champ-categorie") }}" required>
+    <button class="bouton secondaire">{{ ctx.tr.t("action-renommer") }}</button>
+  </form>
+  <ul class="organisations-admin">
+  {% for o in c.organisations %}
+    <li>
+      <form class="en-ligne" method="post" action="/organisations/{{ o.id }}">
+        <input name="nom" value="{{ o.nom }}" aria-label="{{ ctx.tr.t("champ-organisation") }}" required>
+        <span class="meta">{{ ctx.tr.t1("organisations-membres", "n", o.membres) }}</span>
+        {% if !o.active %}<span class="pastille alerte">{{ ctx.tr.t("organisation-desactivee") }}</span>{% endif %}
+        <button class="bouton secondaire">{{ ctx.tr.t("action-renommer") }}</button>
+      </form>
+      <form method="post" action="/organisations/{{ o.id }}/active">
+        {% if o.active %}
+        <button class="lien-bouton" name="active" value="0">{{ ctx.tr.t("action-desactiver") }}</button>
+        {% else %}
+        <button class="lien-bouton" name="active" value="1">{{ ctx.tr.t("action-reactiver") }}</button>
+        {% endif %}
+      </form>
+    </li>
+  {% endfor %}
+  </ul>
+  <form class="en-ligne" method="post" action="/organisations">
+    <input type="hidden" name="categorie_id" value="{{ c.id }}">
+    <input name="nom" placeholder="{{ ctx.tr.t("organisations-nouvelle") }}" aria-label="{{ ctx.tr.t("organisations-nouvelle") }}" required>
+    <button class="bouton">{{ ctx.tr.t("action-ajouter") }}</button>
+  </form>
+</div>
+{% endfor %}
+
+<div class="carte">
+  <h2>{{ ctx.tr.t("organisations-nouvelle-categorie") }}</h2>
+  <form class="en-ligne" method="post" action="/organisations/categories">
+    <input name="nom" aria-label="{{ ctx.tr.t("organisations-nouvelle-categorie") }}" required>
+    <button class="bouton">{{ ctx.tr.t("action-ajouter") }}</button>
+  </form>
+</div>
+{% endblock %}

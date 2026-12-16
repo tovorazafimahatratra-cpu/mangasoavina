@@ -1,0 +1,17 @@
+{% if candidats.is_empty() %}
+<p class="meta">{{ ctx.tr.t("membre-existant-aucun") }}</p>
+{% else %}
+<ul class="liste">
+{% for c in candidats %}
+  <li><form class="en-ligne candidat" method="post" action="/familles/{{ famille_id }}/membres/existant">
+    <input type="hidden" name="personne_id" value="{{ c.id }}">
+    <span class="pleine-largeur"><strong>{{ c.nom }} {% if let Some(p) = c.prenoms %}{{ p }}{% endif %}</strong>
+      <span class="meta">{% if c.date_naissance.is_some() %}{{ ctx.tr.date(c.date_naissance) }} · {% endif %}{% if let Some(f) = c.famille %}{{ ctx.tr.t("doublon-famille") }} {{ f }}{% endif %}</span></span>
+    <select name="role" aria-label="{{ ctx.tr.t("champ-role") }}">
+      {% for r in roles %}<option value="{{ r.code() }}">{{ ctx.tr.role_famille(r) }}</option>{% endfor %}
+    </select>
+    <button class="bouton secondaire" data-confirmer="{{ ctx.tr.t("membre-existant-confirmer") }}">{{ ctx.tr.t("membre-rattacher") }}</button>
+  </form></li>
+{% endfor %}
+</ul>
+{% endif %}
