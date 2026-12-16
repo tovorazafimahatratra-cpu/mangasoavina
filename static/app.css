@@ -109,3 +109,6 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 .organisations-cochees > summary { font-weight: 700; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
 .organisations-cochees fieldset { border: 1px solid var(--bord); border-radius: var(--rayon); margin: .6rem 0; }
 .grille-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .2rem .8rem; }
+.marque { display: inline-flex; align-items: center; gap: .6rem; }
+.marque .logo { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 2px; flex: 0 0 auto; }
+.logo-connexion { display: block; margin: 0 auto 1rem; width: 140px; height: 140px; border-radius: 50%; }

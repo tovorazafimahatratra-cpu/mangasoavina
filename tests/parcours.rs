@@ -1125,3 +1125,23 @@ async fn sacrements_de_la_paroisse_en_malgache(pool: PgPool) {
     assert!(r.corps.contains("sac_premiere_confession"));
     assert!(!r.corps.contains("sac_katekomena") && !r.corps.contains("sac_mariage"));
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn liste_des_sacrements_de_la_paroisse(pool: PgPool) {
+    let codes: Vec<String> = sqlx::query_scalar("SELECT code FROM sacrement ORDER BY ordre")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        codes,
+        [
+            "bapteme",
+            "katekomena",
+            "premiere_confession",
+            "premiere_communion",
+            "confirmation",
+            "mariage",
+            "mariage_disparite"
+        ]
+    );
+}

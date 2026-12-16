@@ -12,8 +12,12 @@ FROM (VALUES
   ('bapteme',            'Batemy',               1),
   ('premiere_communion', 'Komonio I',            4),
   ('confirmation',       'Fankaherezana',        5),
-  ('mariage',            'Mariazy',              6),
-  ('ordre',              'Filaharana masina',    8),
-  ('onction_malades',    'Fanosorana ny marary', 9)
+  ('mariage',            'Mariazy',              6)
 ) AS v(code, libelle_mg, ordre)
 WHERE s.code = v.code;
+
+-- L'Ordre et l'Onction des malades ne font pas partie de la liste de la
+-- paroisse (conservés seulement s'ils ont déjà été saisis pour quelqu'un).
+DELETE FROM sacrement s
+WHERE s.code IN ('ordre', 'onction_malades')
+  AND NOT EXISTS (SELECT 1 FROM sacrement_recu r WHERE r.sacrement_code = s.code);
