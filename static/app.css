@@ -129,3 +129,4 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
   main { padding: 0; }
   .carte-famille { border-color: #000; break-inside: avoid; }
 }
+.en-ligne input.numero { flex: 0 0 8.5rem; width: 8.5rem; }

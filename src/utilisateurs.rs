@@ -84,12 +84,14 @@ struct PageNouveau {
 }
 
 async fn territoire(pool: &PgPool) -> Resultat<(Vec<Quartier>, Vec<ApvAvecQuartier>)> {
-    let quartiers = sqlx::query_as::<_, Quartier>("SELECT id, nom FROM quartier ORDER BY nom")
-        .fetch_all(pool)
-        .await?;
+    let quartiers = sqlx::query_as::<_, Quartier>(
+        "SELECT id, nom FROM quartier ORDER BY numero NULLS LAST, nom",
+    )
+    .fetch_all(pool)
+    .await?;
     let apvs = sqlx::query_as::<_, ApvAvecQuartier>(
         "SELECT a.id, a.nom, a.quartier_id, q.nom AS quartier_nom
-         FROM apv a JOIN quartier q ON q.id = a.quartier_id ORDER BY q.nom, a.nom",
+         FROM apv a JOIN quartier q ON q.id = a.quartier_id ORDER BY q.numero NULLS LAST, q.nom, a.numero NULLS LAST, a.nom",
     )
     .fetch_all(pool)
     .await?;

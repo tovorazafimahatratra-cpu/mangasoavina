@@ -17,7 +17,7 @@ pub async fn apvs_visibles(pool: &PgPool, u: &Utilisateur) -> Resultat<Vec<ApvAv
         "SELECT a.id, a.nom, a.quartier_id, q.nom AS quartier_nom
          FROM apv a JOIN quartier q ON q.id = a.quartier_id
          WHERE ($1::uuid IS NULL OR a.quartier_id = $1) AND ($2::uuid IS NULL OR a.id = $2)
-         ORDER BY q.nom, a.nom",
+         ORDER BY q.numero NULLS LAST, q.nom, a.numero NULLS LAST, a.nom",
     )
     .bind(u.quartier_id)
     .bind(u.apv_id)
@@ -30,7 +30,7 @@ pub async fn quartiers_visibles(pool: &PgPool, u: &Utilisateur) -> Resultat<Vec<
         "SELECT q.id, q.nom FROM quartier q
          WHERE ($1::uuid IS NULL OR q.id = $1)
            AND ($2::uuid IS NULL OR q.id = (SELECT quartier_id FROM apv WHERE id = $2))
-         ORDER BY q.nom",
+         ORDER BY q.numero NULLS LAST, q.nom",
     )
     .bind(u.quartier_id)
     .bind(u.apv_id)

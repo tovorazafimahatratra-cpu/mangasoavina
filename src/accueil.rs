@@ -59,7 +59,7 @@ pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Resp
                 (SELECT count(*) FROM membres m WHERE m.apv_id = a.id AND m.sexe = 'F') AS femmes
          FROM apv a JOIN quartier q ON q.id = a.quartier_id
          WHERE ($1::uuid IS NULL OR a.quartier_id = $1) AND ($2::uuid IS NULL OR a.id = $2)
-         ORDER BY q.nom, a.nom",
+         ORDER BY q.numero NULLS LAST, q.nom, a.numero NULLS LAST, a.nom",
     )
     .bind(u.quartier_id)
     .bind(u.apv_id)

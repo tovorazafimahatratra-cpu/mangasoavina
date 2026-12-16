@@ -229,3 +229,5 @@ action-desactiver = Ajanona
 action-reactiver = Averina
 questionnaire-facultatif = tsy voatery
 questionnaire-organisations-aide = Mariho ireo fikambanana misy azy.
+champ-numero = Laharana
+territoire-numero-aide = Ny laharana (ohatra Faritra 4, APV 401) no anaovana filaharana ny lisitra. Raha tsy misy anarana, ny laharana no hanaovana azy.
