@@ -1421,6 +1421,8 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
 
     let r = c.get("/statistiques").await;
     assert_eq!(r.statut, StatusCode::OK, "{}", r.corps);
+    assert!(r.corps.contains("Exporter en PDF"));
+    assert!(r.corps.contains("Paroisse test"));
     let corps = r.corps.replace('\n', "").replace("  ", "");
     // Par Faritra : Quartier 1, Quartier 2, total (la protestante n'est pas comptée).
     assert_eq!(ligne_stat(&corps, "Baptisés"), ["2", "0", "2"]);

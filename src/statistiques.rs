@@ -323,6 +323,7 @@ struct PageStatistiques {
     organisations: Vec<BlocOrg>,
     peut_saisir: bool,
     date_calcul: String,
+    eglise: String,
 }
 
 #[derive(Deserialize)]
@@ -450,6 +451,10 @@ pub async fn page(
         organisations: blocs,
         peut_saisir: u.peut_saisir_bilan(),
         date_calcul: aujourd_hui().format("%d/%m/%Y").to_string(),
+        eglise: sqlx::query_scalar("SELECT nom FROM eglise ORDER BY nom LIMIT 1")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or_default(),
     })
 }
 

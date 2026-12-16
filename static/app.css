@@ -130,3 +130,19 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
   .carte-famille { border-color: #000; break-inside: avoid; }
 }
 .en-ligne input.numero { flex: 0 0 8.5rem; width: 8.5rem; }
+
+/* Statistiques : rapport A4 imprimable ou enregistré en PDF. */
+.impression-seulement { display: none; }
+.entete-rapport { align-items: center; gap: .8rem; margin-bottom: .8rem; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  html { font-size: 10pt; }
+  .impression-seulement { display: block; }
+  .entete-rapport { display: flex; }
+  .defile { overflow: visible; }
+  table.stat { border: 1px solid #000; break-inside: avoid; }
+  table.stat th, table.stat td { border: 1px solid #000; padding: .25rem .4rem; color: #000; }
+  table.stat thead th { text-align: center; font-weight: 700; }
+  h2, h3 { break-after: avoid; }
+  .aide { font-size: 8.5pt; }
+}

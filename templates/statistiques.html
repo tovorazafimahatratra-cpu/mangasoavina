@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% block titre %}{{ ctx.tr.t("stat-titre") }}{% endblock %}
+{% block titre %}{{ ctx.tr.t("stat-titre") }} {{ annee }}{% endblock %}
 {% block contenu %}
+<div class="impression-seulement entete-rapport">
+  <img src="/static/logo-192.png" alt="" width="56" height="56">
+  <div><strong>{{ eglise }}</strong><br>{{ ctx.tr.t1("stat-edite-le", "date", date_calcul) }}</div>
+</div>
 <h1>{{ ctx.tr.t("stat-titre") }} {{ annee }}</h1>
 <form method="get" action="/statistiques" class="en-ligne ecran-seulement">
   <label for="annee">{{ ctx.tr.t("stat-annee") }}</label>
@@ -10,9 +14,10 @@
   <button class="bouton secondaire">{{ ctx.tr.t("action-afficher") }}</button>
 </form>
 <div class="actions ecran-seulement">
-  <button type="button" class="bouton secondaire" data-imprimer>{{ ctx.tr.t("action-imprimer") }}</button>
+  <button type="button" class="bouton" data-imprimer>{{ ctx.tr.t("stat-exporter-pdf") }}</button>
   {% if peut_saisir %}<a class="bouton secondaire" href="/statistiques/bilan?annee={{ annee }}">{{ ctx.tr.t("stat-saisir-bilan") }}</a>{% endif %}
 </div>
+<p class="aide ecran-seulement">{{ ctx.tr.t("stat-exporter-pdf-aide") }}</p>
 
 <h2>{{ ctx.tr.t("stat-par-faritra") }}</h2>
 <p class="meta">{{ ctx.tr.t1("stat-etat-au", "date", date_calcul) }}</p>
