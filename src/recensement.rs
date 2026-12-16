@@ -232,10 +232,14 @@ impl Contexte<'_> {
 
 /// Chef de famille actuel : nom, sexe et sacrement du mariage, pour
 /// préremplir les étapes suivantes.
-async fn chef(etat: &AppState, famille_id: Uuid) -> Resultat<Option<(String, Sexe, bool)>> {
-    Ok(sqlx::query_as::<_, (String, Sexe, bool)>(
+async fn chef(
+    etat: &AppState,
+    famille_id: Uuid,
+) -> Resultat<Option<(String, Sexe, Option<String>)>> {
+    Ok(sqlx::query_as::<_, (String, Sexe, Option<String>)>(
         "SELECT p.nom, p.sexe,
-                EXISTS (SELECT 1 FROM sacrement_recu s WHERE s.personne_id = p.id AND s.sacrement_code = 'mariage')
+                (SELECT s.sacrement_code FROM sacrement_recu s WHERE s.personne_id = p.id
+                   AND s.sacrement_code IN ('mariage', 'mariage_disparite') ORDER BY s.cree_le LIMIT 1)
          FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
          WHERE af.famille_id = $1 AND af.fin IS NULL AND af.role = 'chef'
          ORDER BY af.debut LIMIT 1",
@@ -255,8 +259,8 @@ async fn form_initial(etat: &AppState, famille_id: Uuid, etape: Etape) -> Result
         match etape {
             Etape::Conjoint => {
                 form.sexe = if sexe == Sexe::M { "F" } else { "M" }.into();
-                if marie {
-                    form.autres.insert("sac_mariage".into(), "1".into());
+                if let Some(code) = marie {
+                    form.autres.insert(format!("sac_{code}"), "1".into());
                 }
             }
             Etape::Enfants => form.nom = nom,

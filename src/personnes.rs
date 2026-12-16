@@ -58,15 +58,27 @@ impl FormPersonne {
 
 // ---------------------------------------------- Sacrements à cocher
 
+/// Sacrements proposés à un adulte, dans l'ordre du référentiel.
+const SACREMENTS_ADULTE: &[&str] = &[
+    "bapteme",
+    "katekomena",
+    "premiere_confession",
+    "premiere_communion",
+    "confirmation",
+    "mariage",
+    "mariage_disparite",
+];
+
 /// Sacrements proposés à la saisie d'une personne selon son rôle.
 pub fn sacrements_pour(role: RoleFamille) -> &'static [&'static str] {
     match role {
-        RoleFamille::Chef | RoleFamille::Conjoint | RoleFamille::AutreParent => {
-            &["bapteme", "premiere_communion", "confirmation", "mariage"]
-        }
-        RoleFamille::Enfant | RoleFamille::ACharge => {
-            &["bapteme", "premiere_communion", "confirmation"]
-        }
+        RoleFamille::Chef | RoleFamille::Conjoint | RoleFamille::AutreParent => SACREMENTS_ADULTE,
+        RoleFamille::Enfant | RoleFamille::ACharge => &[
+            "bapteme",
+            "premiere_confession",
+            "premiere_communion",
+            "confirmation",
+        ],
     }
 }
 
@@ -297,9 +309,9 @@ struct PageNouveauMembre {
     organisations: crate::organisations::OrganisationsCochees,
 }
 
-/// Tous les sacrements du questionnaire ; le gabarit masque le mariage
-/// pour les enfants.
-const SACREMENTS_MEMBRE: &[&str] = &["bapteme", "premiere_communion", "confirmation", "mariage"];
+/// Tous les sacrements du questionnaire ; le gabarit masque ceux des
+/// adultes (catéchuménat, mariage) pour les enfants.
+const SACREMENTS_MEMBRE: &[&str] = SACREMENTS_ADULTE;
 
 async fn nom_famille(etat: &AppState, id: Uuid) -> Resultat<String> {
     sqlx::query_scalar("SELECT nom_usuel FROM famille WHERE id = $1")
@@ -399,7 +411,7 @@ pub async fn ajouter_membre(
     else {
         return refaire_membre(&etat, &u, famille_id, form, erreurs, vec![]).await;
     };
-    // Le mariage n'est pas proposé aux enfants.
+    // Le catéchuménat et le mariage ne sont pas proposés aux enfants.
     let sacrements: Vec<_> = sacrements
         .into_iter()
         .filter(|s| sacrements_pour(role).contains(&s.0.as_str()))
@@ -853,7 +865,13 @@ pub struct FormSacrement {
 }
 
 /// Sacrements qui ne se reçoivent qu'une fois.
-const UNIQUES: &[&str] = &["bapteme", "premiere_communion", "confirmation"];
+const UNIQUES: &[&str] = &[
+    "bapteme",
+    "katekomena",
+    "premiere_confession",
+    "premiere_communion",
+    "confirmation",
+];
 
 pub async fn ajouter_sacrement(
     State(etat): State<AppState>,

@@ -1083,3 +1083,45 @@ async fn organisations_dans_le_questionnaire(pool: PgPool) {
     let r = c.get(&format!("/recensement/{famille}/fin")).await;
     assert!(r.corps.contains("MPISERVY, VMK"), "{}", r.corps);
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn sacrements_de_la_paroisse_en_malgache(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("resp1").await; // compte en malgache
+    let r = c
+        .get(&format!("/recensement/nouveau/chef?apv={}", t.apv1))
+        .await;
+    for nom in [
+        "Batemy",
+        "Katekomena (olon-dehibe)",
+        "Konfesy I",
+        "Komonio I",
+        "Fankaherezana",
+        "Mariazy « Disparite de culte »",
+    ] {
+        assert!(r.corps.contains(nom), "{nom} absent");
+    }
+    let r = c
+        .post(
+            "/recensement/nouveau/chef",
+            &[
+                ("foyer_apv", &t.apv1.to_string()),
+                ("role", "chef"),
+                ("nom", "Rabe"),
+                ("sexe", "M"),
+                ("sac_mariage_disparite", "1"),
+            ],
+        )
+        .await;
+    let conjoint = r.location.unwrap();
+    // Le conjoint reprend le même mariage ; les enfants n'ont ni catéchuménat ni mariage.
+    let r = c.get(&conjoint).await;
+    assert!(
+        r.corps
+            .contains(r#"name="sac_mariage_disparite" value="1" checked"#)
+    );
+    let r = c.get(&conjoint.replace("conjoint", "enfants")).await;
+    assert!(r.corps.contains("sac_premiere_confession"));
+    assert!(!r.corps.contains("sac_katekomena") && !r.corps.contains("sac_mariage"));
+}
