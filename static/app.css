@@ -112,3 +112,4 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 .marque { display: inline-flex; align-items: center; gap: .6rem; }
 .marque .logo { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 2px; flex: 0 0 auto; }
 .logo-connexion { display: block; margin: 0 auto 1rem; width: 140px; height: 140px; border-radius: 50%; }
+.en-ligne input.numero { flex: 0 0 8.5rem; width: 8.5rem; }

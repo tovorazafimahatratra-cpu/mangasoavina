@@ -16,6 +16,7 @@ use crate::web::{Ctx, html, texte, uuid};
 #[derive(sqlx::FromRow)]
 pub struct LigneApv {
     pub id: Uuid,
+    pub numero: Option<i32>,
     pub nom: String,
     pub quartier_id: Uuid,
     pub familles: i64,
@@ -23,6 +24,7 @@ pub struct LigneApv {
 
 pub struct BlocQuartier {
     pub id: Uuid,
+    pub numero: Option<i32>,
     pub nom: String,
     pub apvs: Vec<LigneApv>,
 }
@@ -41,21 +43,23 @@ pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Resp
         .fetch_optional(&etat.pool)
         .await?
         .unwrap_or_default();
-    let quartiers =
-        sqlx::query_as::<_, (Uuid, String)>("SELECT id, nom FROM quartier ORDER BY nom")
-            .fetch_all(&etat.pool)
-            .await?;
+    let quartiers = sqlx::query_as::<_, (Uuid, Option<i32>, String)>(
+        "SELECT id, numero, nom FROM quartier ORDER BY numero NULLS LAST, nom",
+    )
+    .fetch_all(&etat.pool)
+    .await?;
     let apvs = sqlx::query_as::<_, LigneApv>(
-        "SELECT a.id, a.nom, a.quartier_id,
+        "SELECT a.id, a.numero, a.nom, a.quartier_id,
                 (SELECT count(*) FROM famille_apv fa WHERE fa.apv_id = a.id AND fa.fin IS NULL) AS familles
-         FROM apv a ORDER BY a.nom",
+         FROM apv a ORDER BY a.numero NULLS LAST, a.nom",
     )
     .fetch_all(&etat.pool)
     .await?;
     let mut blocs: Vec<BlocQuartier> = quartiers
         .into_iter()
-        .map(|(id, nom)| BlocQuartier {
+        .map(|(id, numero, nom)| BlocQuartier {
             id,
+            numero,
             nom,
             apvs: vec![],
         })
@@ -74,17 +78,39 @@ pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Resp
 
 #[derive(Deserialize)]
 pub struct FormNom {
+    #[serde(default)]
+    numero: String,
+    #[serde(default)]
     nom: String,
 }
 
 #[derive(Deserialize)]
 pub struct FormApv {
     quartier_id: String,
+    #[serde(default)]
+    numero: String,
+    #[serde(default)]
     nom: String,
 }
 
-fn nom_valide(nom: &str) -> Resultat<String> {
-    texte(nom).ok_or_else(|| AppError::Invalide("nom vide".into()))
+/// Numéro (facultatif, entier positif) et nom ; sans nom, le nom est
+/// déduit du numéro : « Faritra 4 », « APV 401 ».
+fn numero_et_nom(numero: &str, nom: &str, prefixe: &str) -> Resultat<(Option<i32>, String)> {
+    let numero = match texte(numero) {
+        None => None,
+        Some(n) => Some(
+            n.parse::<i32>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| AppError::Invalide("numéro".into()))?,
+        ),
+    };
+    let nom = match (texte(nom), numero) {
+        (Some(nom), _) => nom,
+        (None, Some(n)) => format!("{prefixe} {n}"),
+        (None, None) => return Err(AppError::Invalide("nom vide".into())),
+    };
+    Ok((numero, nom))
 }
 
 /// Violation d'unicité (nom déjà utilisé) : rendue comme une requête invalide.
@@ -103,12 +129,13 @@ pub async fn creer_quartier(
     Form(f): Form<FormNom>,
 ) -> Resultat<Response> {
     u.exiger(u.est_admin())?;
-    let nom = nom_valide(&f.nom)?;
+    let (numero, nom) = numero_et_nom(&f.numero, &f.nom, "Faritra")?;
     let id = Uuid::now_v7();
     let mut tx = etat.pool.begin().await?;
-    sqlx::query("INSERT INTO quartier (id, eglise_id, nom) SELECT $1, id, $2 FROM eglise ORDER BY nom LIMIT 1")
+    sqlx::query("INSERT INTO quartier (id, eglise_id, numero, nom) SELECT $1, id, $3, $2 FROM eglise ORDER BY nom LIMIT 1")
         .bind(id)
         .bind(&nom)
+        .bind(numero)
         .execute(&mut *tx)
         .await
         .map_err(doublon)?;
@@ -118,7 +145,7 @@ pub async fn creer_quartier(
         "creation",
         "quartier",
         Some(id),
-        Some(serde_json::json!({ "nom": nom })),
+        Some(serde_json::json!({ "numero": numero, "nom": nom })),
     )
     .await?;
     tx.commit().await?;
@@ -132,11 +159,12 @@ pub async fn renommer_quartier(
     Form(f): Form<FormNom>,
 ) -> Resultat<Response> {
     u.exiger(u.est_admin())?;
-    let nom = nom_valide(&f.nom)?;
+    let (numero, nom) = numero_et_nom(&f.numero, &f.nom, "Faritra")?;
     let mut tx = etat.pool.begin().await?;
-    let n = sqlx::query("UPDATE quartier SET nom = $2 WHERE id = $1")
+    let n = sqlx::query("UPDATE quartier SET nom = $2, numero = $3 WHERE id = $1")
         .bind(id)
         .bind(&nom)
+        .bind(numero)
         .execute(&mut *tx)
         .await
         .map_err(doublon)?
@@ -150,7 +178,7 @@ pub async fn renommer_quartier(
         "modification",
         "quartier",
         Some(id),
-        Some(serde_json::json!({ "nom": nom })),
+        Some(serde_json::json!({ "numero": numero, "nom": nom })),
     )
     .await?;
     tx.commit().await?;
@@ -163,14 +191,15 @@ pub async fn creer_apv(
     Form(f): Form<FormApv>,
 ) -> Resultat<Response> {
     u.exiger(u.est_admin())?;
-    let nom = nom_valide(&f.nom)?;
+    let (numero, nom) = numero_et_nom(&f.numero, &f.nom, "APV")?;
     let quartier_id = uuid(&f.quartier_id)?;
     let id = Uuid::now_v7();
     let mut tx = etat.pool.begin().await?;
-    sqlx::query("INSERT INTO apv (id, quartier_id, nom) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO apv (id, quartier_id, nom, numero) VALUES ($1, $2, $3, $4)")
         .bind(id)
         .bind(quartier_id)
         .bind(&nom)
+        .bind(numero)
         .execute(&mut *tx)
         .await
         .map_err(|e| match &e {
@@ -183,7 +212,7 @@ pub async fn creer_apv(
         "creation",
         "apv",
         Some(id),
-        Some(serde_json::json!({ "nom": nom })),
+        Some(serde_json::json!({ "numero": numero, "nom": nom })),
     )
     .await?;
     tx.commit().await?;
@@ -197,11 +226,12 @@ pub async fn renommer_apv(
     Form(f): Form<FormNom>,
 ) -> Resultat<Response> {
     u.exiger(u.est_admin())?;
-    let nom = nom_valide(&f.nom)?;
+    let (numero, nom) = numero_et_nom(&f.numero, &f.nom, "APV")?;
     let mut tx = etat.pool.begin().await?;
-    let n = sqlx::query("UPDATE apv SET nom = $2 WHERE id = $1")
+    let n = sqlx::query("UPDATE apv SET nom = $2, numero = $3 WHERE id = $1")
         .bind(id)
         .bind(&nom)
+        .bind(numero)
         .execute(&mut *tx)
         .await
         .map_err(doublon)?
@@ -215,7 +245,7 @@ pub async fn renommer_apv(
         "modification",
         "apv",
         Some(id),
-        Some(serde_json::json!({ "nom": nom })),
+        Some(serde_json::json!({ "numero": numero, "nom": nom })),
     )
     .await?;
     tx.commit().await?;

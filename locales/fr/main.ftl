@@ -236,3 +236,5 @@ action-desactiver = Désactiver
 action-reactiver = Réactiver
 questionnaire-facultatif = facultatif
 questionnaire-organisations-aide = Cochez les organisations auxquelles la personne est inscrite.
+champ-numero = N°
+territoire-numero-aide = Le numéro (par exemple Faritra 4, APV 401) sert à classer les listes. Sans nom, le nom est formé à partir du numéro.
