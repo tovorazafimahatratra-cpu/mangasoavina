@@ -26,6 +26,12 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
   historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
   (une fiche modifiée entre-temps n'est jamais écrasée).
+- **Identification des familles** : chaque famille reçoit un numéro formé du numéro de son APV et de son
+  numéro d'ordre dans l'APV (`APV 201-001`), attribué automatiquement dès que l'APV a un numéro. Sa fiche affiche
+  un QR code qui, scanné avec une tablette ou un téléphone, ouvre la fiche (connexion et périmètre exigés).
+  La carte à imprimer porte le nom de la paroisse, le QR code, le numéro et le Faritra / APV. Une famille qui
+  change d'APV reçoit un nouveau numéro ; son ancienne carte mène toujours à sa fiche. La liste des familles se
+  recherche aussi par numéro.
 - **Sacrements** : référentiel bilingue en base (Batemy, Katekomena, Konfesy I, Komonio I,
   Fankaherezana, Mariazy, Mariazy « Disparite de culte »…), saisie des sacrements reçus (date, paroisse,
   officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
@@ -51,7 +57,7 @@ createdb mangasoavina
 export DATABASE_URL=postgres://localhost/mangasoavina
 export COOKIE_SECURE=false            # pas de HTTPS en local
 # Église et premier administrateur (les migrations s'appliquent automatiquement)
-cargo run -- init --eglise "Paroisse Mangasoavina" --code MGS --identifiant admin --nom "Administrateur"
+cargo run -- init --eglise "PAROISSE TRINITE MASINA MANGASOAVINA" --code MGS --identifiant admin --nom "Administrateur"
 cargo run -- serve                    # http://localhost:8080
 ```
 

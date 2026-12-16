@@ -6,6 +6,19 @@
   {% if let Some(v) = famille.verifiee_le %}<span class="pastille ok">{{ ctx.tr.t("famille-verifiee") }} {{ ctx.tr.date(Some(v.clone())) }}</span>
   {% else %}<span class="pastille alerte">{{ ctx.tr.t("famille-non-verifiee") }}</span>{% endif %}
 </h1>
+<div class="carte identification">
+  {% if let Some(code) = famille.code() %}
+  {% if let Some(q) = qr %}<div class="qr">{{ q|safe }}</div>{% endif %}
+  <div>
+    <p class="meta">{{ ctx.tr.t("famille-numero") }}</p>
+    <p class="numero-famille">{{ code }}</p>
+    <p class="aide">{{ ctx.tr.t("famille-qr-aide") }}</p>
+    <a class="bouton secondaire" href="/familles/{{ famille.id }}/carte">{{ ctx.tr.t("famille-carte-qr") }}</a>
+  </div>
+  {% else %}
+  <p class="avertissement">{{ ctx.tr.t("famille-numero-sans-apv") }}{% if ctx.est_admin() %} <a href="/territoire">{{ ctx.tr.t("nav-territoire") }}</a>{% endif %}</p>
+  {% endif %}
+</div>
 <div class="carte">
   {% if let Some(r) = famille.repere_adresse %}<p>📍 {{ r }}</p>{% endif %}
   {% if let Some(t) = famille.telephone %}<p>☎ <a href="tel:{{ t }}">{{ t }}</a></p>{% endif %}

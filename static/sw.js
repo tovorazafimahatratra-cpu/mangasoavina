@@ -2,7 +2,7 @@
 // accélérer le chargement sur réseau mobile. Les pages et données ne sont
 // jamais mises en cache (données personnelles) ; le hors-ligne du
 // recensement arrive en phase 2.
-const CACHE = "mangasoavina-statique-v2";
+const CACHE = "mangasoavina-statique-v3";
 const STATIQUES = ["/static/app.css", "/static/app.js", "/static/htmx-2.0.11.min.js", "/static/logo-192.png"];
 
 self.addEventListener("install", (e) => {

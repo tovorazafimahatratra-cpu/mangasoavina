@@ -38,3 +38,8 @@ document.addEventListener("change", (e) => {
   if (e.target.name === "role") majSacrementsSelonRole();
 });
 document.addEventListener("DOMContentLoaded", majSacrementsSelonRole);
+
+// Carte QR de la famille : bouton d'impression.
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-imprimer]")) window.print();
+});

@@ -90,7 +90,7 @@ role-utilisateur-resp_apv = Responsable d'APV
 ## Familles
 familles-titre = Familles
 familles-recherche = Rechercher
-familles-recherche-aide = Nom de la famille ou d'un membre
+familles-recherche-aide = Nom de la famille, d'un membre ou n° de famille
 familles-tous-apv = Tous les APV
 familles-compte = { $n ->
     [one] { $n } famille
@@ -113,6 +113,12 @@ famille-anciens-membres = Anciens membres
 famille-historique-apv = Historique des APV
 famille-demenager = Changer d'APV
 famille-nouvel-apv = Nouvel APV
+famille-numero = N° de famille
+famille-numero-sans-apv = Le numéro de la famille sera attribué dès que son APV aura un numéro (page Quartiers et APV).
+famille-qr-aide = Scannez ce QR code pour ouvrir directement la fiche de la famille.
+famille-carte-qr = Carte QR à imprimer
+action-imprimer = Imprimer
+action-retour = Retour
 
 ## Membres et personnes
 membre-ajouter = Ajouter un membre

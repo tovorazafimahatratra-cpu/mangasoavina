@@ -1147,6 +1147,136 @@ async fn liste_des_sacrements_de_la_paroisse(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut admin = Client::new(&pool);
+    admin.connexion("admin").await;
+    let f1 = admin.creer_famille("RAKOTO", t.apv1).await;
+
+    // Sans numéro d'APV : pas encore de numéro de famille ni de QR code.
+    let r = admin.get(&format!("/familles/{f1}")).await;
+    assert!(r.corps.contains("sera attribué"), "{}", r.corps);
+    assert!(!r.corps.contains("<svg"));
+
+    sqlx::query("UPDATE quartier SET numero = 2 WHERE id = $1")
+        .bind(t.quartier1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (apv, n) in [(t.apv1, 201), (t.apv2, 401)] {
+        sqlx::query("UPDATE apv SET numero = $2 WHERE id = $1")
+            .bind(apv)
+            .bind(n)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let f2 = admin.creer_famille("RABE", t.apv1).await;
+    let f3 = admin.creer_famille("RASOA", t.apv2).await;
+
+    // Numéro d'ordre dans l'APV, dans l'ordre de création.
+    let r = admin.get(&format!("/familles/{f1}")).await;
+    assert!(r.corps.contains("APV 201-001") && r.corps.contains("<svg"));
+    assert!(r.corps.contains(&format!("/familles/{f1}/carte")));
+    assert!(
+        admin
+            .get(&format!("/familles/{f2}"))
+            .await
+            .corps
+            .contains("APV 201-002")
+    );
+    assert!(
+        admin
+            .get(&format!("/familles/{f3}"))
+            .await
+            .corps
+            .contains("APV 401-001")
+    );
+
+    // Carte à imprimer : paroisse, QR code, numéro, Faritra et APV.
+    let r = admin.get(&format!("/familles/{f1}/carte")).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains("APV 201-001") && r.corps.contains("<svg"));
+    assert!(r.corps.contains("Paroisse test"));
+    assert!(r.corps.contains("Faritra 2 · Quartier 1"));
+    assert!(r.corps.contains("APV 201 · APV Saint-Joseph"));
+
+    // Lien du QR code : ouvre la fiche.
+    let r = admin.get("/f/201-002").await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/familles/{f2}").as_str())
+    );
+    assert_eq!(admin.get("/f/201-099").await.statut, StatusCode::NOT_FOUND);
+
+    // Recherche par numéro dans la liste.
+    let r = admin.get("/familles?q=APV%20201-002").await;
+    assert!(r.corps.contains("RABE") && !r.corps.contains("RAKOTO"));
+
+    // Changement d'APV : nouveau numéro, l'ancienne carte mène toujours à la fiche.
+    let r = admin
+        .post(
+            &format!("/familles/{f2}/demenager"),
+            &[("apv_id", &t.apv2.to_string()), ("date", "2026-12-20")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert!(
+        admin
+            .get(&format!("/familles/{f2}"))
+            .await
+            .corps
+            .contains("APV 401-002")
+    );
+    let r = admin.get("/f/201-002").await;
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/familles/{f2}").as_str())
+    );
+    // Le numéro libéré n'est pas réattribué dans l'APV.
+    let f4 = admin.creer_famille("RANDRIA", t.apv1).await;
+    assert!(
+        admin
+            .get(&format!("/familles/{f4}"))
+            .await
+            .corps
+            .contains("APV 201-003")
+    );
+    // Correction de l'APV le jour même : numéro pris dans le nouvel APV.
+    let aujourd_hui = mangasoavina::web::aujourd_hui().to_string();
+    let r = admin
+        .post(
+            &format!("/familles/{f4}/demenager"),
+            &[("apv_id", &t.apv2.to_string()), ("date", &aujourd_hui)],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert!(
+        admin
+            .get(&format!("/familles/{f4}"))
+            .await
+            .corps
+            .contains("APV 401-003")
+    );
+
+    // Hors connexion : renvoi vers la connexion.
+    let mut anonyme = Client::new(&pool);
+    let r = anonyme.get("/f/201-001").await;
+    assert_eq!(r.location.as_deref(), Some("/connexion"));
+
+    // Hors périmètre : la famille d'un autre quartier reste invisible.
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    assert_eq!(resp.get("/f/401-001").await.statut, StatusCode::NOT_FOUND);
+    assert_eq!(
+        resp.get(&format!("/familles/{f3}/carte")).await.statut,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(resp.get("/f/201-001").await.statut, StatusCode::SEE_OTHER);
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
 async fn numeros_des_faritra_et_apv(pool: PgPool) {
     preparer(&pool).await;
     let mut c = Client::new(&pool);
