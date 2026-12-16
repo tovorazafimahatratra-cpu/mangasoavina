@@ -1176,27 +1176,27 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
 
     // Numéro d'ordre dans l'APV, dans l'ordre de création.
     let r = admin.get(&format!("/familles/{f1}")).await;
-    assert!(r.corps.contains("201-001") && r.corps.contains("<svg"));
+    assert!(r.corps.contains("APV 201-001") && r.corps.contains("<svg"));
     assert!(r.corps.contains(&format!("/familles/{f1}/carte")));
     assert!(
         admin
             .get(&format!("/familles/{f2}"))
             .await
             .corps
-            .contains("201-002")
+            .contains("APV 201-002")
     );
     assert!(
         admin
             .get(&format!("/familles/{f3}"))
             .await
             .corps
-            .contains("401-001")
+            .contains("APV 401-001")
     );
 
     // Carte à imprimer : paroisse, QR code, numéro, Faritra et APV.
     let r = admin.get(&format!("/familles/{f1}/carte")).await;
     assert_eq!(r.statut, StatusCode::OK);
-    assert!(r.corps.contains("201-001") && r.corps.contains("<svg"));
+    assert!(r.corps.contains("APV 201-001") && r.corps.contains("<svg"));
     assert!(r.corps.contains("Paroisse test"));
     assert!(r.corps.contains("Faritra 2 · Quartier 1"));
     assert!(r.corps.contains("APV 201 · APV Saint-Joseph"));
@@ -1211,7 +1211,7 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
     assert_eq!(admin.get("/f/201-099").await.statut, StatusCode::NOT_FOUND);
 
     // Recherche par numéro dans la liste.
-    let r = admin.get("/familles?q=201-002").await;
+    let r = admin.get("/familles?q=APV%20201-002").await;
     assert!(r.corps.contains("RABE") && !r.corps.contains("RAKOTO"));
 
     // Changement d'APV : nouveau numéro, l'ancienne carte mène toujours à la fiche.
@@ -1227,7 +1227,7 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
             .get(&format!("/familles/{f2}"))
             .await
             .corps
-            .contains("401-002")
+            .contains("APV 401-002")
     );
     let r = admin.get("/f/201-002").await;
     assert_eq!(
@@ -1241,7 +1241,7 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
             .get(&format!("/familles/{f4}"))
             .await
             .corps
-            .contains("201-003")
+            .contains("APV 201-003")
     );
     // Correction de l'APV le jour même : numéro pris dans le nouvel APV.
     let aujourd_hui = mangasoavina::web::aujourd_hui().to_string();
@@ -1257,7 +1257,7 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
             .get(&format!("/familles/{f4}"))
             .await
             .corps
-            .contains("401-003")
+            .contains("APV 401-003")
     );
 
     // Hors connexion : renvoi vers la connexion.

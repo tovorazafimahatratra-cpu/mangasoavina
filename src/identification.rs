@@ -1,5 +1,5 @@
 //! Identification des familles par QR code : chaque famille a un numéro
-//! (`201-001` : numéro de l'APV et numéro d'ordre dans l'APV) et un QR code qui ouvre sa fiche une fois scanné.
+//! (`APV 201-001` : numéro de l'APV et numéro d'ordre dans l'APV) et un QR code qui ouvre sa fiche une fois scanné.
 //! La fiche reste soumise à la connexion et au périmètre de l'utilisateur.
 
 use askama::Template;
@@ -18,9 +18,9 @@ use crate::perimetre::verifier_famille;
 use crate::web::{Ctx, html};
 
 /// Numéro d'une famille : numéro de l'APV et numéro d'ordre sur 3 chiffres
-/// (`201-001`). Absent tant que l'APV n'a pas de numéro.
+/// (`APV 201-001`). Absent tant que l'APV n'a pas de numéro.
 pub fn code_famille(apv_numero: Option<i32>, numero: i32) -> Option<String> {
-    apv_numero.map(|a| format!("{a}-{numero:03}"))
+    apv_numero.map(|a| format!("APV {a}-{numero:03}"))
 }
 
 /// Numéro d'APV et numéro d'ordre lus dans un code (`201-001`, `APV 201-1`).
@@ -84,9 +84,16 @@ pub fn qr_famille(
     entetes: &HeaderMap,
     famille: &Famille,
 ) -> Resultat<Option<String>> {
+    // Lien sans espace : /f/201-001.
     famille
-        .code()
-        .map(|code| qr_svg(&format!("{}/f/{code}", adresse_site(etat, entetes))))
+        .apv_numero
+        .map(|a| {
+            qr_svg(&format!(
+                "{}/f/{a}-{:03}",
+                adresse_site(etat, entetes),
+                famille.numero
+            ))
+        })
         .transpose()
 }
 
@@ -143,8 +150,11 @@ mod tests {
 
     #[test]
     fn code_et_numero() {
-        assert_eq!(code_famille(Some(201), 1).as_deref(), Some("201-001"));
-        assert_eq!(code_famille(Some(201), 1234).as_deref(), Some("201-1234"));
+        assert_eq!(code_famille(Some(201), 1).as_deref(), Some("APV 201-001"));
+        assert_eq!(
+            code_famille(Some(201), 1234).as_deref(),
+            Some("APV 201-1234")
+        );
         assert_eq!(code_famille(None, 1), None);
         assert_eq!(numero_du_code("201-001"), Some((201, 1)));
         assert_eq!(numero_du_code(" APV 201-12 "), Some((201, 12)));
