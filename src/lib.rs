@@ -15,6 +15,7 @@ pub mod organisations;
 pub mod perimetre;
 pub mod personnes;
 pub mod recensement;
+pub mod resume;
 pub mod statistiques;
 pub mod territoire;
 pub mod utilisateurs;

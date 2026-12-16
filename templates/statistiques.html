@@ -19,6 +19,20 @@
 </div>
 <p class="aide ecran-seulement">{{ ctx.tr.t("stat-exporter-pdf-aide") }}</p>
 
+<section class="resume">
+<h2>{{ ctx.tr.t("stat-resume") }}</h2>
+{% if !resume.positifs.is_empty() %}
+<h3>{{ ctx.tr.t("stat-points-positifs") }}</h3>
+<ul>{% for p in resume.positifs %}<li>{{ p }}</li>{% endfor %}</ul>
+{% endif %}
+{% if !resume.attention.is_empty() %}
+<h3>{{ ctx.tr.t("stat-points-attention") }}</h3>
+<ul>{% for p in resume.attention %}<li>{{ p }}</li>{% endfor %}</ul>
+{% endif %}
+<p><strong>{{ resume.conclusion }}</strong></p>
+{% for r in resume.remarques %}<p class="aide">{{ r }}</p>{% endfor %}
+</section>
+
 <h2>{{ ctx.tr.t("stat-par-faritra") }}</h2>
 <p class="meta">{{ ctx.tr.t1("stat-etat-au", "date", date_calcul) }}</p>
 {% if faritra.is_empty() %}

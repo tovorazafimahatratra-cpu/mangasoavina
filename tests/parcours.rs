@@ -1422,6 +1422,11 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
     let r = c.get("/statistiques").await;
     assert_eq!(r.statut, StatusCode::OK, "{}", r.corps);
     assert!(r.corps.contains("Exporter en PDF"));
+    // Résumé : pas encore d'années passées à comparer.
+    assert!(
+        r.corps
+            .contains("Pas encore de chiffres des années passées")
+    );
     assert!(r.corps.contains("Paroisse test"));
     let corps = r.corps.replace('\n', "").replace("  ", "");
     // Par Faritra : Quartier 1, Quartier 2, total (la protestante n'est pas comptée).
@@ -1485,6 +1490,13 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
     assert_eq!(baptises[5], "92,44%");
     assert_eq!(ligne_stat(&corps, "Mariage entre catholiques")[2], "43");
     assert_eq!(ligne_stat(&corps, "ANTILY"), ["—", "—", "82", "45%"]);
+    // Le résumé de l'année en cours compare maintenant avec l'année passée.
+    let r = c.get("/statistiques").await;
+    assert!(
+        r.corps.contains("La part des non-baptisés augmente"),
+        "{}",
+        r.corps
+    );
 
     // Taux invalide refusé.
     let r = c

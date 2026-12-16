@@ -322,6 +322,7 @@ struct PageStatistiques {
     sacrements: Vec<LigneSacrement>,
     organisations: Vec<BlocOrg>,
     peut_saisir: bool,
+    resume: crate::resume::Resume,
     date_calcul: String,
     eglise: String,
 }
@@ -402,6 +403,7 @@ pub async fn page(
     let orgs = organisations(pool).await?;
     let enregistres = organisations_annees(pool, &annees).await?;
     let mut blocs: Vec<BlocOrg> = vec![];
+    let mut pour_resume = vec![];
     for o in orgs {
         let valeurs: Vec<Option<i64>> = annees
             .iter()
@@ -430,6 +432,10 @@ pub async fn page(
                 lignes: vec![],
             });
         }
+        pour_resume.push(crate::resume::Organisation {
+            nom: o.nom.clone(),
+            membres: valeurs.clone(),
+        });
         let bloc = blocs.last_mut().expect("bloc ajouté");
         bloc.lignes.push(LigneOrg {
             numero: format!("{:02}", bloc.lignes.len() + 1),
@@ -439,8 +445,17 @@ pub async fn page(
         });
     }
 
+    let date_calcul = aujourd_hui().format("%d/%m/%Y").to_string();
+    let resume = crate::resume::resumer(
+        &u.tr(),
+        &annees,
+        &par_annee,
+        &pour_resume,
+        (annee == courante).then_some(date_calcul.as_str()),
+    );
     html(PageStatistiques {
         ctx: Ctx::new(&u, "statistiques"),
+        resume,
         annee,
         annees,
         choix_annees: (2020..=courante).rev().collect(),
@@ -450,7 +465,7 @@ pub async fn page(
         sacrements,
         organisations: blocs,
         peut_saisir: u.peut_saisir_bilan(),
-        date_calcul: aujourd_hui().format("%d/%m/%Y").to_string(),
+        date_calcul,
         eglise: sqlx::query_scalar("SELECT nom FROM eglise ORDER BY nom LIMIT 1")
             .fetch_optional(pool)
             .await?
