@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("stat-titre") }} {{ annee }}{% endblock %}
+{% block contenu %}
+<div class="impression-seulement entete-rapport">
+  <img src="/static/logo-192.png" alt="" width="56" height="56">
+  <div><strong>{{ eglise }}</strong><br>{{ ctx.tr.t1("stat-edite-le", "date", date_calcul) }}</div>
+</div>
+<h1>{{ ctx.tr.t("stat-titre") }} {{ annee }}</h1>
+<form method="get" action="/statistiques" class="en-ligne ecran-seulement">
+  <label for="annee">{{ ctx.tr.t("stat-annee") }}</label>
+  <select id="annee" name="annee">
+    {% for a in choix_annees %}<option value="{{ a }}" {% if *a == annee %}selected{% endif %}>{{ a }}</option>{% endfor %}
+  </select>
+  <button class="bouton secondaire">{{ ctx.tr.t("action-afficher") }}</button>
+</form>
+<div class="actions ecran-seulement">
+  <button type="button" class="bouton" data-imprimer>{{ ctx.tr.t("stat-exporter-pdf") }}</button>
+  {% if peut_saisir %}<a class="bouton secondaire" href="/statistiques/bilan?annee={{ annee }}">{{ ctx.tr.t("stat-saisir-bilan") }}</a>{% endif %}
+</div>
+<p class="aide ecran-seulement">{{ ctx.tr.t("stat-exporter-pdf-aide") }}</p>
+
+<h2>{{ ctx.tr.t("stat-par-faritra") }}</h2>
+<p class="meta">{{ ctx.tr.t1("stat-etat-au", "date", date_calcul) }}</p>
+{% if faritra.is_empty() %}
+<p class="carte">{{ ctx.tr.t("accueil-aucun-apv") }}</p>
+{% else %}
+<div class="defile"><table class="stat">
+  <thead><tr><th>{{ ctx.tr.t("stat-kristianina") }}</th>
+    {% for f in faritra %}<th class="n">{{ f }}</th>{% endfor %}
+    <th class="n">{{ ctx.tr.t("stat-total") }}</th></tr></thead>
+  <tbody>
+  {% for l in lignes_faritra %}
+  <tr><th>{{ ctx.tr.t(l.cle) }}</th>
+    {% for v in l.valeurs %}<td class="n">{{ v }}</td>{% endfor %}
+    <td class="n"><strong>{{ l.total }}</strong></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h2>{{ ctx.tr.t("stat-comparaison") }}</h2>
+<div class="defile"><table class="stat">
+  <thead>
+    <tr><th></th>{% for a in annees %}<th class="n" colspan="2">{{ a }}</th>{% endfor %}</tr>
+    <tr><th>{{ ctx.tr.t("stat-kristianina") }}</th>{% for a in annees %}<th class="n">{{ ctx.tr.t("stat-isa") }}</th><th class="n">{{ ctx.tr.t("stat-isan-jato") }}</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+  {% for l in comparaison %}
+  <tr><th>{{ ctx.tr.t(l.cle) }}</th>
+    {% for (n, p) in l.valeurs %}<td class="n">{{ n }}</td><td class="n">{{ p }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="aide">{{ ctx.tr.t("stat-comparaison-aide") }}</p>
+
+<h2>{{ ctx.tr.t("stat-sacrements") }}</h2>
+<div class="defile"><table class="stat">
+  <thead><tr><th>{{ ctx.tr.t("stat-sakramenta") }}</th>{% for a in annees %}<th class="n">{{ a }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for l in sacrements %}
+  <tr><th>{{ ctx.tr.t(l.cle) }}</th>{% for v in l.valeurs %}<td class="n">{{ v }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="aide">{{ ctx.tr.t("stat-sacrements-aide") }}</p>
+
+<h2>{{ ctx.tr.t("stat-organisations") }}</h2>
+{% for b in organisations %}
+<h3>{{ b.categorie }}</h3>
+<div class="defile"><table class="stat">
+  <thead><tr><th>N°</th><th>{{ ctx.tr.t("stat-karazany") }}</th>
+    {% for a in annees %}<th class="n">{{ a }}</th>{% endfor %}
+    <th class="n">{{ ctx.tr.t("stat-fahavitrihana") }}</th></tr></thead>
+  <tbody>
+  {% for l in b.lignes %}
+  <tr><td>{{ l.numero }}</td><th>{{ l.nom }}</th>
+    {% for v in l.valeurs %}<td class="n">{{ v }}</td>{% endfor %}
+    <td class="n">{{ l.fahavitrihana }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endfor %}
+{% endblock %}
