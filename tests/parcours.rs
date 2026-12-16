@@ -1145,3 +1145,55 @@ async fn liste_des_sacrements_de_la_paroisse(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn numeros_des_faritra_et_apv(pool: PgPool) {
+    preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+    // Sans nom, le nom vient du numéro.
+    for n in ["4", "2"] {
+        let r = c.post("/territoire/quartiers", &[("numero", n)]).await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    let faritra = |nom: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM quartier WHERE nom = $1")
+                .bind(nom)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .to_string()
+        }
+    };
+    let (f4, f2) = (faritra("Faritra 4").await, faritra("Faritra 2").await);
+    for (q, n) in [(&f4, "402"), (&f4, "401"), (&f2, "215"), (&f2, "208")] {
+        let r = c
+            .post("/territoire/apv", &[("quartier_id", q), ("numero", n)])
+            .await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    // Numéro déjà utilisé ou invalide : refusé.
+    let r = c
+        .post(
+            "/territoire/apv",
+            &[("quartier_id", &f2), ("numero", "401")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST);
+    let r = c.post("/territoire/quartiers", &[("numero", "-1")]).await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST);
+
+    // Classement par numéro : Faritra 2 (208, 215) puis Faritra 4 (401, 402).
+    let corps = c.get("/territoire").await.corps;
+    let pos = |t: &str| {
+        corps
+            .find(&format!("value=\"{t}\""))
+            .unwrap_or_else(|| panic!("{t} absent"))
+    };
+    assert!(pos("Faritra 2") < pos("APV 208"));
+    assert!(pos("APV 208") < pos("APV 215"));
+    assert!(pos("APV 215") < pos("Faritra 4"));
+    assert!(pos("APV 401") < pos("APV 402"));
+}
