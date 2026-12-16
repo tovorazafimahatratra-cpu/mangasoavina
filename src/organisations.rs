@@ -1,0 +1,398 @@
+//! Organisations chrétiennes : référentiel (catégories et organisations,
+//! géré par l'administrateur) et inscription des personnes. Une personne
+//! peut être inscrite à plusieurs organisations.
+
+use askama::Template;
+use axum::Form;
+use axum::extract::{Path, State};
+use axum::response::{IntoResponse, Redirect, Response};
+use chrono::NaiveDate;
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::audit::tracer;
+use crate::auth::Utilisateur;
+use crate::erreur::{AppError, Resultat};
+use crate::perimetre::verifier_personne;
+use crate::web::{Ctx, aujourd_hui, date, html, texte, uuid};
+
+// ------------------------------------------------------------ Référentiel
+
+#[derive(sqlx::FromRow)]
+pub struct LigneOrganisation {
+    pub id: Uuid,
+    pub categorie_id: Uuid,
+    pub nom: String,
+    pub active: bool,
+    pub membres: i64,
+}
+
+pub struct Categorie {
+    pub id: Uuid,
+    pub nom: String,
+    pub organisations: Vec<LigneOrganisation>,
+}
+
+/// Catégories et leurs organisations, dans l'ordre d'affichage.
+pub async fn referentiel(pool: &sqlx::PgPool) -> Resultat<Vec<Categorie>> {
+    let categories = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT id, nom FROM categorie_organisation ORDER BY ordre, nom",
+    )
+    .fetch_all(pool)
+    .await?;
+    let organisations = sqlx::query_as::<_, LigneOrganisation>(
+        "SELECT o.id, o.categorie_id, o.nom, o.active,
+                (SELECT count(*) FROM adhesion_organisation ad
+                   JOIN personne p ON p.id = ad.personne_id AND p.statut = 'actif'
+                  WHERE ad.organisation_id = o.id) AS membres
+         FROM organisation o ORDER BY o.nom",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut blocs: Vec<Categorie> = categories
+        .into_iter()
+        .map(|(id, nom)| Categorie {
+            id,
+            nom,
+            organisations: vec![],
+        })
+        .collect();
+    for o in organisations {
+        if let Some(c) = blocs.iter_mut().find(|c| c.id == o.categorie_id) {
+            c.organisations.push(o);
+        }
+    }
+    Ok(blocs)
+}
+
+#[derive(Template)]
+#[template(path = "organisations.html")]
+struct PageOrganisations {
+    ctx: Ctx,
+    categories: Vec<Categorie>,
+}
+
+pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    html(PageOrganisations {
+        ctx: Ctx::new(&u, "organisations"),
+        categories: referentiel(&etat.pool).await?,
+    })
+}
+
+#[derive(Deserialize)]
+pub struct FormNom {
+    nom: String,
+}
+
+#[derive(Deserialize)]
+pub struct FormOrganisation {
+    categorie_id: String,
+    nom: String,
+}
+
+#[derive(Deserialize)]
+pub struct FormActive {
+    #[serde(default)]
+    active: String,
+}
+
+/// Les noms sont saisis en majuscules, comme dans les listes de la paroisse.
+fn nom_valide(nom: &str) -> Resultat<String> {
+    texte(nom)
+        .map(|n| n.to_uppercase())
+        .ok_or_else(|| AppError::Invalide("nom vide".into()))
+}
+
+fn doublon(e: sqlx::Error) -> AppError {
+    match &e {
+        sqlx::Error::Database(d) if d.is_unique_violation() => {
+            AppError::Invalide("nom déjà utilisé".into())
+        }
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => AppError::Introuvable,
+        _ => e.into(),
+    }
+}
+
+pub async fn creer_categorie(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Form(f): Form<FormNom>,
+) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    let nom = nom_valide(&f.nom)?;
+    let id = Uuid::now_v7();
+    let mut tx = etat.pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO categorie_organisation (id, nom, ordre)
+         SELECT $1, $2, coalesce(max(ordre), 0) + 1 FROM categorie_organisation",
+    )
+    .bind(id)
+    .bind(&nom)
+    .execute(&mut *tx)
+    .await
+    .map_err(doublon)?;
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "creation",
+        "categorie_organisation",
+        Some(id),
+        Some(serde_json::json!({ "nom": nom })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to("/organisations").into_response())
+}
+
+pub async fn renommer_categorie(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Path(id): Path<Uuid>,
+    Form(f): Form<FormNom>,
+) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    let nom = nom_valide(&f.nom)?;
+    let mut tx = etat.pool.begin().await?;
+    let n = sqlx::query("UPDATE categorie_organisation SET nom = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&nom)
+        .execute(&mut *tx)
+        .await
+        .map_err(doublon)?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::Introuvable);
+    }
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "modification",
+        "categorie_organisation",
+        Some(id),
+        Some(serde_json::json!({ "nom": nom })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to("/organisations").into_response())
+}
+
+pub async fn creer_organisation(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Form(f): Form<FormOrganisation>,
+) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    let nom = nom_valide(&f.nom)?;
+    let categorie_id = uuid(&f.categorie_id)?;
+    let id = Uuid::now_v7();
+    let mut tx = etat.pool.begin().await?;
+    sqlx::query("INSERT INTO organisation (id, categorie_id, nom) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(categorie_id)
+        .bind(&nom)
+        .execute(&mut *tx)
+        .await
+        .map_err(doublon)?;
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "creation",
+        "organisation",
+        Some(id),
+        Some(serde_json::json!({ "nom": nom, "categorie_id": categorie_id })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to("/organisations").into_response())
+}
+
+pub async fn renommer_organisation(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Path(id): Path<Uuid>,
+    Form(f): Form<FormNom>,
+) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    let nom = nom_valide(&f.nom)?;
+    let mut tx = etat.pool.begin().await?;
+    let n = sqlx::query("UPDATE organisation SET nom = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&nom)
+        .execute(&mut *tx)
+        .await
+        .map_err(doublon)?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::Introuvable);
+    }
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "modification",
+        "organisation",
+        Some(id),
+        Some(serde_json::json!({ "nom": nom })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to("/organisations").into_response())
+}
+
+/// Désactive (n'est plus proposée à l'inscription, les inscrits restent) ou réactive.
+pub async fn changer_active(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Path(id): Path<Uuid>,
+    Form(f): Form<FormActive>,
+) -> Resultat<Response> {
+    u.exiger(u.est_admin())?;
+    let active = f.active == "1";
+    let mut tx = etat.pool.begin().await?;
+    let n = sqlx::query("UPDATE organisation SET active = $2 WHERE id = $1")
+        .bind(id)
+        .bind(active)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::Introuvable);
+    }
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "modification",
+        "organisation",
+        Some(id),
+        Some(serde_json::json!({ "active": active })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to("/organisations").into_response())
+}
+
+// ------------------------------------------------- Inscription des personnes
+
+/// Organisation à laquelle une personne est inscrite.
+#[derive(sqlx::FromRow)]
+pub struct Adhesion {
+    pub organisation_id: Uuid,
+    pub categorie: String,
+    pub organisation: String,
+    pub depuis: Option<NaiveDate>,
+}
+
+pub async fn adhesions(pool: &sqlx::PgPool, personne_id: Uuid) -> Resultat<Vec<Adhesion>> {
+    Ok(sqlx::query_as::<_, Adhesion>(
+        "SELECT o.id AS organisation_id, c.nom AS categorie, o.nom AS organisation, ad.depuis
+         FROM adhesion_organisation ad
+         JOIN organisation o ON o.id = ad.organisation_id
+         JOIN categorie_organisation c ON c.id = o.categorie_id
+         WHERE ad.personne_id = $1
+         ORDER BY c.ordre, c.nom, o.nom",
+    )
+    .bind(personne_id)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Organisations actives auxquelles la personne n'est pas encore inscrite,
+/// par catégorie (les catégories vides sont retirées).
+pub async fn proposees(pool: &sqlx::PgPool, personne_id: Uuid) -> Resultat<Vec<Categorie>> {
+    let deja: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT organisation_id FROM adhesion_organisation WHERE personne_id = $1",
+    )
+    .bind(personne_id)
+    .fetch_all(pool)
+    .await?;
+    let mut categories = referentiel(pool).await?;
+    for c in &mut categories {
+        c.organisations
+            .retain(|o| o.active && !deja.contains(&o.id));
+    }
+    categories.retain(|c| !c.organisations.is_empty());
+    Ok(categories)
+}
+
+#[derive(Deserialize)]
+pub struct FormAdhesion {
+    organisation_id: String,
+    #[serde(default)]
+    depuis: String,
+}
+
+pub async fn inscrire(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Path(id): Path<Uuid>,
+    Form(f): Form<FormAdhesion>,
+) -> Resultat<Response> {
+    u.exiger(u.peut_ecrire_recensement())?;
+    verifier_personne(&etat.pool, &u, id).await?;
+    let organisation_id = uuid(&f.organisation_id)?;
+    let depuis = date(&f.depuis).map_err(|_| AppError::Invalide("date".into()))?;
+    if depuis.is_some_and(|j| j > aujourd_hui()) {
+        return Err(AppError::Invalide("date future".into()));
+    }
+    let mut tx = etat.pool.begin().await?;
+    let n = sqlx::query(
+        "INSERT INTO adhesion_organisation (personne_id, organisation_id, depuis)
+         SELECT $1, o.id, $3 FROM organisation o WHERE o.id = $2 AND o.active
+         ON CONFLICT (personne_id, organisation_id) DO NOTHING",
+    )
+    .bind(id)
+    .bind(organisation_id)
+    .bind(depuis)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(AppError::Invalide(
+            "organisation inconnue ou déjà inscrite".into(),
+        ));
+    }
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "inscription_organisation",
+        "personne",
+        Some(id),
+        Some(serde_json::json!({ "organisation_id": organisation_id, "depuis": depuis })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to(&format!("/personnes/{id}")).into_response())
+}
+
+pub async fn retirer(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Path((id, organisation_id)): Path<(Uuid, Uuid)>,
+) -> Resultat<Response> {
+    u.exiger(u.peut_ecrire_recensement())?;
+    verifier_personne(&etat.pool, &u, id).await?;
+    let mut tx = etat.pool.begin().await?;
+    let n = sqlx::query(
+        "DELETE FROM adhesion_organisation WHERE personne_id = $1 AND organisation_id = $2",
+    )
+    .bind(id)
+    .bind(organisation_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(AppError::Introuvable);
+    }
+    tracer(
+        &mut *tx,
+        Some(u.id),
+        "retrait_organisation",
+        "personne",
+        Some(id),
+        Some(serde_json::json!({ "organisation_id": organisation_id })),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Redirect::to(&format!("/personnes/{id}")).into_response())
+}

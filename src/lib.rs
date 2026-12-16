@@ -10,6 +10,7 @@ pub mod familles;
 pub mod i18n;
 pub mod init;
 pub mod modele;
+pub mod organisations;
 pub mod perimetre;
 pub mod personnes;
 pub mod recensement;
@@ -151,7 +152,35 @@ pub fn app(etat: AppState) -> Router {
             "/personnes/{id}/sacrements/{sid}/supprimer",
             post(personnes::supprimer_sacrement),
         )
+        .route(
+            "/personnes/{id}/organisations",
+            post(organisations::inscrire),
+        )
+        .route(
+            "/personnes/{id}/organisations/{oid}/retirer",
+            post(organisations::retirer),
+        )
         // Administration
+        .route(
+            "/organisations",
+            get(organisations::page).post(organisations::creer_organisation),
+        )
+        .route(
+            "/organisations/categories",
+            post(organisations::creer_categorie),
+        )
+        .route(
+            "/organisations/categories/{id}",
+            post(organisations::renommer_categorie),
+        )
+        .route(
+            "/organisations/{id}",
+            post(organisations::renommer_organisation),
+        )
+        .route(
+            "/organisations/{id}/active",
+            post(organisations::changer_active),
+        )
         .route("/territoire", get(territoire::page))
         .route("/territoire/quartiers", post(territoire::creer_quartier))
         .route(

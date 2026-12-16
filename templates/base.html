@@ -21,6 +21,7 @@
     <a href="/familles" {% if ctx.menu == "familles" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-familles") }}</a>
     {% if ctx.est_admin() %}
     <a href="/territoire" {% if ctx.menu == "territoire" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-territoire") }}</a>
+    <a href="/organisations" {% if ctx.menu == "organisations" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-organisations") }}</a>
     <a href="/utilisateurs" {% if ctx.menu == "utilisateurs" %}class="actif" aria-current="page"{% endif %}>{{ ctx.tr.t("nav-utilisateurs") }}</a>
     {% endif %}
   </nav>

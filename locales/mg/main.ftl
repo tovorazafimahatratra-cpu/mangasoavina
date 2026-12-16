@@ -203,3 +203,22 @@ questionnaire-ajouter-oubli = Hampiditra olona hadino
 questionnaire-voir-fiche = Hijery ny momba ny fianakaviana
 sacrement-declare = nambara
 sacrement-declare-aide = Ho marihina ho « nambara » ny sakramenta mandra-panamarin'ny sekretera azy ao amin'ny rejisitra.
+
+## Fikambanana kristianina
+nav-organisations = Fikambanana
+organisations-titre = Fikambanana kristianina
+organisations-aide = Ireo sokajy sy fikambanana azon'ny kristianina hisoratana anarana.
+organisations-aucune = Tsy mpikambana amin'ny fikambanana
+organisations-inscrire = Hisoratra amin'ny fikambanana
+organisations-toutes-inscrites = Mpikambana amin'ny fikambanana rehetra efa voatanisa.
+organisations-nouvelle-categorie = Sokajy vaovao
+organisations-nouvelle = Fikambanana vaovao
+organisations-membres = Mpikambana { $n }
+organisation-desactivee = tsy miasa intsony
+organisation-retirer-confirmer = Hesorina ve io fisoratana io?
+champ-organisation = Fikambanana
+champ-categorie = Sokajy
+champ-inscrit-depuis = Mpikambana nanomboka ny
+action-retirer = Esorina
+action-desactiver = Ajanona
+action-reactiver = Averina

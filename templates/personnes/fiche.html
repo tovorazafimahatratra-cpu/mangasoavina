@@ -66,6 +66,43 @@
 </details>
 {% endif %}
 
+<h2>{{ ctx.tr.t("organisations-titre") }}</h2>
+{% if adhesions.is_empty() %}
+<p class="carte">{{ ctx.tr.t("organisations-aucune") }}</p>
+{% else %}
+<ul class="liste organisations">
+{% for a in adhesions %}
+  <li class="en-ligne"><span><span class="titre">{{ a.organisation }}</span> <span class="pastille">{{ a.categorie }}</span>
+    {% if a.depuis.is_some() %}<br><span class="meta">{{ ctx.tr.t("champ-inscrit-depuis") }} {{ ctx.tr.date(a.depuis) }}</span>{% endif %}</span>
+    {% if ctx.peut_ecrire_recensement() %}
+    <form method="post" action="/personnes/{{ personne.id }}/organisations/{{ a.organisation_id }}/retirer">
+      <button class="lien-bouton" data-confirmer="{{ ctx.tr.t("organisation-retirer-confirmer") }}">{{ ctx.tr.t("action-retirer") }}</button></form>
+    {% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if ctx.peut_ecrire_recensement() %}
+<details class="carte">
+  <summary>{{ ctx.tr.t("organisations-inscrire") }}</summary>
+  {% if organisations_proposees.is_empty() %}
+  <p class="aide">{{ ctx.tr.t("organisations-toutes-inscrites") }}</p>
+  {% else %}
+  <form method="post" action="/personnes/{{ personne.id }}/organisations">
+    <label for="organisation_id">{{ ctx.tr.t("champ-organisation") }}</label>
+    <select id="organisation_id" name="organisation_id" required>
+      {% for c in organisations_proposees %}<optgroup label="{{ c.nom }}">
+        {% for o in c.organisations %}<option value="{{ o.id }}">{{ o.nom }}</option>{% endfor %}
+      </optgroup>{% endfor %}
+    </select>
+    <label for="depuis">{{ ctx.tr.t("champ-inscrit-depuis") }}</label>
+    <input id="depuis" name="depuis" type="date" max="{{ aujourd_hui }}">
+    <div class="actions"><button class="bouton">{{ ctx.tr.t("action-enregistrer") }}</button></div>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+
 <h2>{{ ctx.tr.t("personne-familles") }}</h2>
 <ul class="liste">
 {% for a in appartenances %}

@@ -566,6 +566,8 @@ struct PageFiche {
     famille_courante: Option<Uuid>,
     sacrements: Vec<SacrementRecu>,
     referentiel: Vec<SacrementRef>,
+    adhesions: Vec<crate::organisations::Adhesion>,
+    organisations_proposees: Vec<crate::organisations::Categorie>,
     statuts: &'static [StatutPersonne],
     aujourd_hui: String,
 }
@@ -631,6 +633,8 @@ pub async fn fiche(
         famille_courante,
         sacrements,
         referentiel,
+        adhesions: crate::organisations::adhesions(&etat.pool, id).await?,
+        organisations_proposees: crate::organisations::proposees(&etat.pool, id).await?,
         statuts: StatutPersonne::TOUS,
         aujourd_hui: valeur_date(&Some(aujourd_hui())),
     })

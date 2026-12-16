@@ -101,3 +101,7 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 .question { font-size: 1.25rem; }
 .deja { margin: 0 0 1rem; }
 .pastille.declare { background: #fff7e0; color: #7a5a00; }
+.liste.organisations > li { padding: .6rem 1rem; justify-content: space-between; }
+.organisations-admin { list-style: none; padding: 0; }
+.organisations-admin > li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .4rem; }
+.organisations-admin > li > form:first-child { flex: 1 1 320px; }

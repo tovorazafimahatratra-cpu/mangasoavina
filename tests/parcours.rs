@@ -840,3 +840,154 @@ async fn questionnaire_respecte_le_perimetre(pool: PgPool) {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn inscription_aux_organisations(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let org = |nom: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM organisation WHERE nom = $1")
+                .bind(nom)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (antily, chorale, afa) = (
+        org("ANTILY").await,
+        org("CHORALE UNISSON").await,
+        org("AFA").await,
+    );
+
+    // Liste initiale chargée par la migration.
+    let mut admin = Client::new(&pool);
+    admin.connexion("admin").await;
+    let r = admin.get("/organisations").await;
+    assert_eq!(r.statut, StatusCode::OK);
+    for nom in [
+        "FIKAMBANANA MASINA",
+        "VAOMIRAN",
+        "VONDROM-BAVAKA",
+        "ANKOHONANA",
+        "KARISMATIKA",
+    ] {
+        assert!(r.corps.contains(nom), "{nom} absent");
+    }
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM organisation")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 29);
+
+    // Le responsable de quartier inscrit un chrétien à plusieurs organisations.
+    let famille = admin.creer_famille("RABE", t.apv1).await;
+    admin
+        .post(
+            &format!("/familles/{famille}/membres"),
+            &[
+                ("role", "chef"),
+                ("nom", "RABE"),
+                ("prenoms", "Jean"),
+                ("sexe", "M"),
+            ],
+        )
+        .await;
+    let p: Uuid = sqlx::query_scalar("SELECT id FROM personne")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    assert_eq!(
+        resp.get("/organisations").await.statut,
+        StatusCode::FORBIDDEN
+    );
+    for (o, depuis) in [(antily, "2015-03-01"), (chorale, "")] {
+        let r = resp
+            .post(
+                &format!("/personnes/{p}/organisations"),
+                &[("organisation_id", &o.to_string()), ("depuis", depuis)],
+            )
+            .await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    let r = resp
+        .post(
+            &format!("/personnes/{p}/organisations"),
+            &[("organisation_id", &antily.to_string())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST, "double inscription");
+    let r = resp.get(&format!("/personnes/{p}")).await;
+    assert!(r.corps.contains("ANTILY") && r.corps.contains("CHORALE UNISSON"));
+    assert!(r.corps.contains("Fikambanana kristianina"));
+    assert!(r.corps.contains("01/03/2015") || r.corps.contains("2015"));
+
+    // Une organisation désactivée n'est plus proposée ; les inscrits restent.
+    admin
+        .post(&format!("/organisations/{afa}/active"), &[("active", "0")])
+        .await;
+    let r = resp
+        .post(
+            &format!("/personnes/{p}/organisations"),
+            &[("organisation_id", &afa.to_string())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST);
+    admin
+        .post(
+            &format!("/organisations/{chorale}/active"),
+            &[("active", "0")],
+        )
+        .await;
+    assert!(
+        resp.get(&format!("/personnes/{p}"))
+            .await
+            .corps
+            .contains("CHORALE UNISSON")
+    );
+    assert!(admin.get("/organisations").await.corps.contains("1 membre"));
+
+    // Retrait d'une inscription.
+    let r = resp
+        .post(
+            &format!("/personnes/{p}/organisations/{antily}/retirer"),
+            &[],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM adhesion_organisation WHERE personne_id = $1")
+            .bind(p)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
+
+    // Nouvelle organisation et catégorie par l'administrateur, en majuscules.
+    let cat: Uuid =
+        sqlx::query_scalar("SELECT id FROM categorie_organisation WHERE nom = 'VONDROM-BAVAKA'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let r = admin
+        .post(
+            "/organisations",
+            &[("categorie_id", &cat.to_string()), ("nom", "Taize")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let r = admin
+        .post(
+            "/organisations",
+            &[("categorie_id", &cat.to_string()), ("nom", "taize")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::BAD_REQUEST);
+    admin
+        .post("/organisations/categories", &[("nom", "Autres")])
+        .await;
+    let r = admin.get("/organisations").await;
+    assert!(r.corps.contains("TAIZE") && r.corps.contains("AUTRES"));
+}

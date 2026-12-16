@@ -29,6 +29,10 @@ installable comme application (PWA). Voir le document d'architecture du projet.
 - **Sacrements** : référentiel bilingue en base, saisie des sacrements reçus (date, paroisse,
   officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
   les responsables du recensement enregistrent des sacrements « déclarés ».
+- **Organisations chrétiennes** : référentiel par catégorie (FIKAMBANANA MASINA, VAOMIRAN'ASA,
+  VONDROM-BAVAKA, ANKOHONANA…) géré par l'administrateur ; un chrétien peut être inscrit à plusieurs
+  organisations depuis sa fiche (date d'inscription facultative). Une organisation désactivée n'est plus
+  proposée mais garde ses inscrits.
 - **Tableau de bord** : avancement du recensement par APV (familles, familles vérifiées, personnes, hommes / femmes).
 - **Bilinguisme** : textes dans `locales/fr/main.ftl` et `locales/mg/main.ftl` (format Fluent).
   Chaque utilisateur choisit sa langue ; un test vérifie que les deux fichiers ont les mêmes clés.
@@ -64,6 +68,7 @@ Organisation du code :
 | `src/auth.rs` | Connexion, sessions, droits par rôle, protection CSRF |
 | `src/perimetre.rs` | Filtrage par périmètre (quartier, APV) |
 | `src/familles.rs`, `src/personnes.rs` | Saisie du recensement et sacrements |
+| `src/organisations.rs` | Organisations chrétiennes et inscriptions |
 | `src/territoire.rs`, `src/utilisateurs.rs` | Administration |
 | `src/i18n.rs`, `locales/` | Traductions Fluent fr / mg |
 | `templates/` | Gabarits HTML Askama |

@@ -212,3 +212,25 @@ questionnaire-ajouter-oubli = Ajouter une personne oubliée
 questionnaire-voir-fiche = Voir la fiche famille
 sacrement-declare = déclaré
 sacrement-declare-aide = Le sacrement sera marqué « déclaré » jusqu'à vérification dans le registre par le secrétariat.
+
+## Organisations chrétiennes
+nav-organisations = Organisations
+organisations-titre = Organisations chrétiennes
+organisations-aide = Les catégories et organisations proposées à l'inscription des chrétiens.
+organisations-aucune = Inscrit à aucune organisation
+organisations-inscrire = Inscrire à une organisation
+organisations-toutes-inscrites = Inscrit à toutes les organisations proposées.
+organisations-nouvelle-categorie = Nouvelle catégorie
+organisations-nouvelle = Nouvelle organisation
+organisations-membres = { $n ->
+    [one] { $n } membre
+   *[other] { $n } membres
+}
+organisation-desactivee = désactivée
+organisation-retirer-confirmer = Retirer cette inscription ?
+champ-organisation = Organisation
+champ-categorie = Catégorie
+champ-inscrit-depuis = Inscrit depuis
+action-retirer = Retirer
+action-desactiver = Désactiver
+action-reactiver = Réactiver
