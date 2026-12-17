@@ -78,6 +78,17 @@
 </table></div>
 <p class="aide">{{ ctx.tr.t("stat-sacrements-aide") }}</p>
 
+<h2>{{ ctx.tr.t("stat-mouvements") }}</h2>
+<div class="defile"><table class="stat">
+  <thead><tr><th></th>{% for a in annees %}<th class="n">{{ a }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for l in mouvements %}
+  <tr><th>{{ ctx.tr.t(l.cle) }}</th>{% for v in l.valeurs %}<td class="n">{% if l.cle == "stat-solde" %}<strong>{{ v }}</strong>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="aide">{{ ctx.tr.t("stat-mouvements-aide") }}</p>
+
 <h2>{{ ctx.tr.t("stat-organisations") }}</h2>
 {% for b in organisations %}
 <h3>{{ b.categorie }}</h3>

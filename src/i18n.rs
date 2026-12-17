@@ -162,6 +162,11 @@ impl Tr {
         self.formater(cle, Some(&args))
     }
 
+    /// Motif d'entrée dans la paroisse.
+    pub fn entree(&self, motif: impl AsRef<str>) -> String {
+        self.t(&format!("entree-{}", motif.as_ref()))
+    }
+
     /// Énumération : « a, b et c ».
     pub fn liste(&self, elements: &[String]) -> String {
         match elements {

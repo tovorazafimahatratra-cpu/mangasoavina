@@ -52,6 +52,17 @@ pub const SACREMENTS: &[&str] = &[
     "mariage_disparite",
 ];
 
+/// Mouvements de l'année (entrées, sorties, foyers), d'après les dates.
+pub const MOUVEMENTS: &[&str] = &[
+    "entrees_naissance",
+    "entrees_arrivee",
+    "entrees_mariage",
+    "sorties_deces",
+    "sorties_depart",
+    "nouveaux_foyers",
+    "demenagements",
+];
+
 /// Lignes affichées seulement quand elles ne sont pas vides.
 const FACULTATIFS: &[&str] = &["pratique_inconnue", "bapteme_age_inconnu"];
 
@@ -79,6 +90,14 @@ pub fn pourcent(n: i64, total: i64) -> String {
         return "—".into();
     }
     format!("{:.2}%", n as f64 * 100.0 / total as f64).replace('.', ",")
+}
+
+/// Entrées moins sorties.
+pub fn solde(x: &HashMap<String, Option<i64>>) -> i64 {
+    let v = |k: &str| x.get(k).copied().flatten().unwrap_or(0);
+    v("entrees_naissance") + v("entrees_arrivee") + v("entrees_mariage")
+        - v("sorties_deces")
+        - v("sorties_depart")
 }
 
 fn nombre(v: Option<i64>) -> String {
@@ -193,6 +212,47 @@ pub async fn sacrements_annee(pool: &PgPool, annee: i32) -> Resultat<Chiffres> {
     lire(&ligne, SACREMENTS)
 }
 
+/// Mouvements des chrétiens catholiques dans l'année : entrées (naissance,
+/// arrivée, mariage, d'après le motif et la date d'entrée), sorties (décès,
+/// départ ; sans date, l'année de la saisie), nouveaux foyers (foyer rattaché
+/// dans l'année dont le chef vient d'une autre famille de la paroisse ou est
+/// entré après le recensement) et déménagements d'un APV à un autre.
+pub async fn mouvements_annee(pool: &PgPool, annee: i32) -> Resultat<Chiffres> {
+    let ligne = sqlx::query(
+        "WITH bornes AS (SELECT make_date($1, 1, 1) AS d0, make_date($1 + 1, 1, 1) AS d1)
+         SELECT
+           (SELECT count(*) FROM personne p, bornes b WHERE est_catholique(p.confession)
+              AND p.motif_entree = 'naissance' AND p.date_entree >= b.d0 AND p.date_entree < b.d1) AS entrees_naissance,
+           (SELECT count(*) FROM personne p, bornes b WHERE est_catholique(p.confession)
+              AND p.motif_entree = 'arrivee' AND p.date_entree >= b.d0 AND p.date_entree < b.d1) AS entrees_arrivee,
+           (SELECT count(*) FROM personne p, bornes b WHERE est_catholique(p.confession)
+              AND p.motif_entree = 'mariage' AND p.date_entree >= b.d0 AND p.date_entree < b.d1) AS entrees_mariage,
+           (SELECT count(*) FROM personne p, bornes b WHERE est_catholique(p.confession) AND p.statut = 'decede'
+              AND coalesce(p.date_deces, p.modifie_le::date) >= b.d0
+              AND coalesce(p.date_deces, p.modifie_le::date) < b.d1) AS sorties_deces,
+           (SELECT count(*) FROM personne p, bornes b WHERE est_catholique(p.confession) AND p.statut = 'parti'
+              AND coalesce(p.date_depart, p.modifie_le::date) >= b.d0
+              AND coalesce(p.date_depart, p.modifie_le::date) < b.d1) AS sorties_depart,
+           (SELECT count(*) FROM famille f, bornes b
+             WHERE (SELECT min(debut) FROM famille_apv WHERE famille_id = f.id) >= b.d0
+               AND (SELECT min(debut) FROM famille_apv WHERE famille_id = f.id) < b.d1
+               AND EXISTS (
+                 SELECT 1 FROM appartenance_famille c JOIN personne p ON p.id = c.personne_id
+                  WHERE c.famille_id = f.id AND c.role = 'chef'
+                    AND (p.motif_entree <> 'recensement'
+                         OR EXISTS (SELECT 1 FROM appartenance_famille avant
+                                     WHERE avant.personne_id = p.id AND avant.famille_id <> f.id)))) AS nouveaux_foyers,
+           (SELECT count(*) FROM famille_apv fa, bornes b
+             WHERE fa.debut >= b.d0 AND fa.debut < b.d1
+               AND EXISTS (SELECT 1 FROM famille_apv x
+                            WHERE x.famille_id = fa.famille_id AND x.debut < fa.debut)) AS demenagements",
+    )
+    .bind(annee)
+    .fetch_one(pool)
+    .await?;
+    lire(&ligne, MOUVEMENTS)
+}
+
 /// Chiffres enregistrés pour une année.
 async fn bilan(pool: &PgPool, annee: i32) -> Resultat<Chiffres> {
     let lignes = sqlx::query_as::<_, (String, i32)>(
@@ -213,7 +273,11 @@ async fn chiffres_annee(
     population: &Chiffres,
 ) -> Resultat<HashMap<String, Option<i64>>> {
     let calcules = sacrements_annee(pool, annee).await?;
-    let mut c: HashMap<String, Option<i64>> = HashMap::new();
+    let mut c: HashMap<String, Option<i64>> = mouvements_annee(pool, annee)
+        .await?
+        .into_iter()
+        .map(|(k, v)| (k, Some(v)))
+        .collect();
     if annee == courante {
         for code in POPULATION {
             c.insert(code.to_string(), population.get(*code).copied());
@@ -320,6 +384,7 @@ struct PageStatistiques {
     lignes_faritra: Vec<LigneFaritra>,
     comparaison: Vec<LigneComparaison>,
     sacrements: Vec<LigneSacrement>,
+    mouvements: Vec<LigneSacrement>,
     organisations: Vec<BlocOrg>,
     peut_saisir: bool,
     resume: crate::resume::Resume,
@@ -391,6 +456,23 @@ pub async fn page(
                 .collect(),
         })
         .collect();
+    let mut mouvements: Vec<LigneSacrement> = MOUVEMENTS
+        .iter()
+        .map(|c| LigneSacrement {
+            cle: format!("stat-{c}"),
+            valeurs: par_annee.iter().map(|x| nombre(x[*c])).collect(),
+        })
+        .collect();
+    mouvements.insert(
+        5,
+        LigneSacrement {
+            cle: "stat-solde".into(),
+            valeurs: par_annee
+                .iter()
+                .map(|x| format!("{:+}", solde(x)))
+                .collect(),
+        },
+    );
     let sacrements = SACREMENTS
         .iter()
         .filter(|c| visible(c, par_annee.iter().map(|x| x[**c]).collect()))
@@ -463,6 +545,7 @@ pub async fn page(
         lignes_faritra,
         comparaison,
         sacrements,
+        mouvements,
         organisations: blocs,
         peut_saisir: u.peut_saisir_bilan(),
         date_calcul,

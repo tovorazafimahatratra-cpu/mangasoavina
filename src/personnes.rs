@@ -40,6 +40,11 @@ pub struct FormPersonne {
     /// « Tonga mivavaka » : `oui`, `non` ou vide (non renseigné).
     #[serde(default)]
     pub pratiquant: String,
+    /// Entrée dans la paroisse : `recensement`, `naissance`, `arrivee`, `mariage`.
+    #[serde(default)]
+    pub motif_entree: String,
+    #[serde(default)]
+    pub date_entree: String,
     #[serde(default)]
     pub role: String,
     /// Coché quand l'utilisateur confirme qu'il ne s'agit pas d'un doublon.
@@ -54,6 +59,15 @@ pub struct FormPersonne {
 }
 
 impl FormPersonne {
+    /// Motif d'entrée sélectionné (recensement par défaut).
+    pub fn motif_choisi(&self, m: impl AsRef<str>) -> bool {
+        let choisi = match self.motif_entree.trim() {
+            "" => "recensement",
+            v => v,
+        };
+        choisi == m.as_ref()
+    }
+
     pub fn version(&self) -> i32 {
         self.version.trim().parse().unwrap_or(0)
     }
@@ -164,8 +178,9 @@ pub async fn inserer_personne(
 ) -> Resultat<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession, pratiquant)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO personne (id, nom, prenoms, sexe, date_naissance, confession, telephone, profession,
+                               pratiquant, motif_entree, date_entree)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(id)
     .bind(&saisie.nom)
@@ -176,6 +191,8 @@ pub async fn inserer_personne(
     .bind(&saisie.telephone)
     .bind(&saisie.profession)
     .bind(saisie.pratiquant)
+    .bind(saisie.motif_entree)
+    .bind(saisie.date_entree)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -223,7 +240,12 @@ pub struct Saisie {
     pub telephone: Option<String>,
     pub profession: Option<String>,
     pub pratiquant: Option<bool>,
+    pub motif_entree: &'static str,
+    pub date_entree: Option<NaiveDate>,
 }
+
+/// Motifs d'entrée dans la paroisse.
+pub const MOTIFS_ENTREE: &[&str] = &["recensement", "naissance", "arrivee", "mariage"];
 
 /// Valeur du champ « tonga mivavaka ».
 pub fn lire_pratiquant(v: &str) -> Option<bool> {
@@ -267,6 +289,28 @@ pub fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<
             None
         }
     };
+    let motif_entree = MOTIFS_ENTREE
+        .iter()
+        .copied()
+        .find(|m| *m == form.motif_entree.trim())
+        .unwrap_or("recensement");
+    let date_entree = match date(&form.date_entree) {
+        Ok(Some(d)) if d > aujourd_hui() => {
+            erreurs.push(tr.t("erreur-date-future"));
+            None
+        }
+        Ok(d) => d,
+        Err(_) => {
+            erreurs.push(tr.t("erreur-date-invalide"));
+            None
+        }
+    };
+    // Sans date : la naissance pour un nouveau-né, le jour de la saisie sinon.
+    let date_entree = match motif_entree {
+        "recensement" => date_entree,
+        "naissance" => date_entree.or(date_naissance).or(Some(aujourd_hui())),
+        _ => date_entree.or(Some(aujourd_hui())),
+    };
     if !erreurs.is_empty() {
         return Err(erreurs);
     }
@@ -279,6 +323,8 @@ pub fn valider(form: &FormPersonne, tr: &crate::i18n::Tr) -> Result<Saisie, Vec<
         telephone: texte(&form.telephone),
         profession: texte(&form.profession),
         pratiquant: lire_pratiquant(&form.pratiquant),
+        motif_entree,
+        date_entree,
     })
 }
 
@@ -627,7 +673,8 @@ struct PageFiche {
 async fn charger_personne(etat: &AppState, id: Uuid) -> Resultat<Personne> {
     sqlx::query_as::<_, Personne>(
         "SELECT id, nom, prenoms, sexe, date_naissance, confession, statut, date_deces,
-                date_depart, telephone, profession, pratiquant, modifie_le, version
+                date_depart, telephone, profession, pratiquant, motif_entree, date_entree,
+                modifie_le, version
          FROM personne WHERE id = $1",
     )
     .bind(id)
@@ -723,6 +770,8 @@ pub async fn modifier(
         telephone: p.telephone.unwrap_or_default(),
         profession: p.profession.unwrap_or_default(),
         pratiquant: valeur_pratiquant(p.pratiquant),
+        motif_entree: p.motif_entree,
+        date_entree: valeur_date(&p.date_entree),
         version: p.version.to_string(),
         ..Default::default()
     };
@@ -756,7 +805,8 @@ pub async fn enregistrer(
     let mut tx = etat.pool.begin().await?;
     let n = sqlx::query(
         "UPDATE personne SET nom = $2, prenoms = $3, sexe = $4, date_naissance = $5, confession = $6,
-                telephone = $7, profession = $8, pratiquant = $10, modifie_le = now(), version = version + 1
+                telephone = $7, profession = $8, pratiquant = $10,
+                motif_entree = $11, date_entree = $12, modifie_le = now(), version = version + 1
          WHERE id = $1 AND version = $9",
     )
     .bind(id)
@@ -769,6 +819,8 @@ pub async fn enregistrer(
     .bind(&s.profession)
     .bind(form.version())
     .bind(s.pratiquant)
+    .bind(s.motif_entree)
+    .bind(s.date_entree)
     .execute(&mut *tx)
     .await?
     .rows_affected();

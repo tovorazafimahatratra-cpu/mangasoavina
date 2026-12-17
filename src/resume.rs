@@ -38,6 +38,7 @@ enum Theme {
     Bapteme,
     Sacrements,
     Organisations,
+    Mouvements,
 }
 
 impl Theme {
@@ -48,6 +49,7 @@ impl Theme {
             Theme::Bapteme => "stat-theme-bapteme",
             Theme::Sacrements => "stat-theme-sacrements",
             Theme::Organisations => "stat-theme-organisations",
+            Theme::Mouvements => "stat-theme-mouvements",
         }
     }
 }
@@ -166,6 +168,34 @@ pub fn resumer(
                     ("debut", d.to_string()),
                     ("fin", f.to_string()),
                     ("a0", annees[i].to_string()),
+                    ("a1", annee_fin.clone()),
+                ],
+            ),
+        });
+    }
+
+    // Entrées et sorties de l'année affichée.
+    let entrees: i64 = ["entrees_naissance", "entrees_arrivee", "entrees_mariage"]
+        .iter()
+        .filter_map(|c| valeur(fin, c))
+        .sum();
+    let sorties: i64 = ["sorties_deces", "sorties_depart"]
+        .iter()
+        .filter_map(|c| valeur(fin, c))
+        .sum();
+    if entrees != sorties {
+        constats.push(Constat {
+            theme: Theme::Mouvements,
+            positif: entrees > sorties,
+            texte: tr.tn(
+                if entrees > sorties {
+                    "stat-r-mouvements-hausse"
+                } else {
+                    "stat-r-mouvements-baisse"
+                },
+                &[
+                    ("entrees", entrees.to_string()),
+                    ("sorties", sorties.to_string()),
                     ("a1", annee_fin.clone()),
                 ],
             ),

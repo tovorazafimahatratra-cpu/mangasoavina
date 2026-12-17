@@ -20,6 +20,16 @@
   <label><input type="radio" name="pratiquant" value="" {% if form.pratiquant.is_empty() %}checked{% endif %}> {{ ctx.tr.t("pratiquant-inconnu") }}</label>
 </div>
 
+<label for="motif_entree">{{ ctx.tr.t("champ-motif-entree") }}</label>
+<select id="motif_entree" name="motif_entree">
+  {% for m in crate::personnes::MOTIFS_ENTREE %}
+  <option value="{{ m }}" {% if form.motif_choisi(m) %}selected{% endif %}>{{ ctx.tr.entree(m) }}</option>
+  {% endfor %}
+</select>
+<label for="date_entree">{{ ctx.tr.t("champ-date-entree") }}</label>
+<input id="date_entree" name="date_entree" type="date" value="{{ form.date_entree }}">
+<p class="aide">{{ ctx.tr.t("aide-motif-entree") }}</p>
+
 <details>
   <summary>{{ ctx.tr.t("personne-autres-infos") }}</summary>
   <label for="confession">{{ ctx.tr.t("champ-confession") }}</label>
