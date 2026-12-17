@@ -24,6 +24,9 @@
   {% if ctx.peut_ecrire_recensement() %}
   <a class="bouton" href="/recensement/nouveau{% if !filtre.apv.is_empty() %}?apv={{ filtre.apv }}{% endif %}">{{ ctx.tr.t("famille-nouvelle") }}</a>
   {% endif %}
+  {% if ctx.peut_gerer_doublons_famille() %}
+  <a class="bouton secondaire" href="/familles/doublons">{{ ctx.tr.t("doublons-titre") }}</a>
+  {% endif %}
 </form>
 <p id="chargement" class="htmx-indicator meta">…</p>
 <div id="resultats">

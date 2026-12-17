@@ -1,0 +1,19 @@
+{% if !semblables.is_empty() %}
+<div class="avertissement" role="alert">
+  <p><strong>{{ ctx.tr.t("famille-semblable-titre") }}</strong></p>
+  <ul>
+  {% for s in semblables %}
+    <li>{% if s.visible %}<a href="/familles/{{ s.id }}" target="_blank">{{ s.nom_usuel }}</a>{% else %}<strong>{{ s.nom_usuel }}</strong>{% endif %}
+      {% if let Some(c) = s.code() %} · {{ c }}{% endif %} · {{ s.apv_nom }}
+      {% if let Some(c) = s.chef %} · {{ ctx.tr.t("famille-semblable-chef") }} {{ c }}{% endif %}
+      · {{ ctx.tr.t1("famille-membres-compte", "n", s.membres) }}
+      <br><span class="meta">{{ s.raisons(ctx.tr) }}</span></li>
+  {% endfor %}
+  </ul>
+  {% if ctx.peut_gerer_doublons_famille() %}
+  <label class="case"><input type="checkbox" name="confirmer_famille" value="1" required> {{ ctx.tr.t("famille-semblable-confirmer") }}</label>
+  {% else %}
+  <p>{{ ctx.tr.t("famille-semblable-bloque") }}</p>
+  {% endif %}
+</div>
+{% endif %}

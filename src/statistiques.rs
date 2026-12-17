@@ -234,7 +234,8 @@ pub async fn mouvements_annee(pool: &PgPool, annee: i32) -> Resultat<Chiffres> {
               AND coalesce(p.date_depart, p.modifie_le::date) >= b.d0
               AND coalesce(p.date_depart, p.modifie_le::date) < b.d1) AS sorties_depart,
            (SELECT count(*) FROM famille f, bornes b
-             WHERE (SELECT min(debut) FROM famille_apv WHERE famille_id = f.id) >= b.d0
+             WHERE f.fusionnee_dans IS NULL
+               AND (SELECT min(debut) FROM famille_apv WHERE famille_id = f.id) >= b.d0
                AND (SELECT min(debut) FROM famille_apv WHERE famille_id = f.id) < b.d1
                AND EXISTS (
                  SELECT 1 FROM appartenance_famille c JOIN personne p ON p.id = c.personne_id

@@ -293,6 +293,10 @@ pub async fn fiche(
     entetes: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Resultat<Response> {
+    // Ancien lien d'une famille fusionnée dans une autre.
+    if let Some(cible) = crate::doublons::fusionnee_dans(&etat.pool, id).await? {
+        return Ok(Redirect::to(&format!("/familles/{cible}")).into_response());
+    }
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
     let qr = crate::identification::qr_famille(&etat, &entetes, &famille)?;
@@ -342,6 +346,10 @@ pub struct FormFamille {
     pub telephone: String,
     #[serde(default)]
     pub version: i32,
+    /// Coché quand l'utilisateur confirme qu'il ne s'agit pas d'une famille
+    /// déjà enregistrée (administrateur et secrétariat seulement).
+    #[serde(default)]
+    pub confirmer_famille: String,
 }
 
 #[derive(Template)]
@@ -353,6 +361,7 @@ struct PageFormulaire {
     form: FormFamille,
     apvs: Vec<ApvAvecQuartier>,
     erreurs: Vec<String>,
+    semblables: Vec<crate::doublons::FamilleSemblable>,
 }
 
 /// L'ancienne saisie libre renvoie vers le questionnaire guidé.
@@ -389,10 +398,35 @@ pub async fn creer(
             form,
             apvs,
             erreurs,
+            semblables: vec![],
         });
     }
     let (nom, apv_id) = (nom.unwrap(), apv_id.unwrap());
     verifier_apv(&etat.pool, &u, apv_id).await?;
+    let semblables = crate::doublons::controler_creation(
+        &etat.pool,
+        &u,
+        &crate::doublons::NouvelleFamille {
+            apv: apv_id,
+            nom_usuel: &nom,
+            chef: None,
+            telephones: texte(&form.telephone).into_iter().collect(),
+        },
+        !form.confirmer_famille.is_empty(),
+    )
+    .await?;
+    if !semblables.is_empty() {
+        let apvs = apvs_visibles(&etat.pool, &u).await?;
+        return html(PageFormulaire {
+            ctx: Ctx::new(&u, "familles"),
+            famille_id: None,
+            form,
+            apvs,
+            erreurs: vec![],
+            semblables,
+        });
+    }
+    let doublon_confirme = !form.confirmer_famille.is_empty() && u.peut_gerer_doublons_famille();
 
     let id = Uuid::now_v7();
     let mut tx = etat.pool.begin().await?;
@@ -418,7 +452,7 @@ pub async fn creer(
         "creation",
         "famille",
         Some(id),
-        Some(serde_json::json!({ "nom_usuel": nom, "apv_id": apv_id })),
+        Some(serde_json::json!({ "nom_usuel": nom, "apv_id": apv_id, "doublon_confirme": doublon_confirme })),
     )
     .await?;
     tx.commit().await?;
@@ -439,6 +473,7 @@ pub async fn modifier(
         repere_adresse: f.repere_adresse.unwrap_or_default(),
         telephone: f.telephone.unwrap_or_default(),
         version: f.version,
+        confirmer_famille: String::new(),
     };
     html(PageFormulaire {
         ctx: Ctx::new(&u, "familles"),
@@ -446,6 +481,7 @@ pub async fn modifier(
         form,
         apvs: vec![],
         erreurs: vec![],
+        semblables: vec![],
     })
 }
 
@@ -465,6 +501,7 @@ pub async fn enregistrer(
             form,
             apvs: vec![],
             erreurs,
+            semblables: vec![],
         });
     };
     let mut tx = etat.pool.begin().await?;

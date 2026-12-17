@@ -137,6 +137,15 @@ impl Utilisateur {
         )
     }
 
+    /// Doublons de familles : passer outre l'avertissement « famille
+    /// semblable » et fusionner deux familles saisies deux fois.
+    pub fn peut_gerer_doublons_famille(&self) -> bool {
+        matches!(
+            self.role,
+            RoleUtilisateur::Admin | RoleUtilisateur::Secretariat
+        )
+    }
+
     pub fn exiger(&self, autorise: bool) -> Resultat<()> {
         if autorise {
             Ok(())

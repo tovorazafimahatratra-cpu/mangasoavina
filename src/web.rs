@@ -57,6 +57,12 @@ impl Ctx {
             .is_some_and(|u| u.peut_voir_statistiques())
     }
 
+    pub fn peut_gerer_doublons_famille(&self) -> bool {
+        self.utilisateur
+            .as_ref()
+            .is_some_and(|u| u.peut_gerer_doublons_famille())
+    }
+
     /// Ajout de sacrements : registre (prêtre, secrétariat) ou déclaration (recensement).
     pub fn peut_ajouter_sacrements(&self) -> bool {
         self.peut_ecrire_sacrements() || self.peut_ecrire_recensement()

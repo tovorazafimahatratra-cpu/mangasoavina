@@ -115,6 +115,10 @@ pub async fn ouvrir(
     .fetch_optional(&etat.pool)
     .await?
     .ok_or(AppError::Introuvable)?;
+    // Famille fusionnée dans une autre : la carte mène à la famille conservée.
+    let id = crate::doublons::fusionnee_dans(&etat.pool, id)
+        .await?
+        .unwrap_or(id);
     verifier_famille(&etat.pool, &u, id).await?;
     Ok(Redirect::to(&format!("/familles/{id}")).into_response())
 }

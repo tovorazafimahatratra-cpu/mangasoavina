@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("doublons-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("doublons-titre") }}</h1>
+<p class="meta">{{ ctx.tr.t("doublons-aide") }}</p>
+{% if paires.is_empty() %}
+<p class="carte">{{ ctx.tr.t("doublons-aucun") }}</p>
+{% else %}
+<ul class="liste doublons">
+{% for p in paires %}
+  <li class="carte">
+    <p class="meta">{{ p.libelle_raisons(ctx.tr) }}</p>
+    <div class="paire">
+      <div>
+        <a class="titre" href="/familles/{{ p.a_id }}">{{ p.a_nom }}</a>
+        <div class="meta">{% if let Some(c) = p.a_code() %}{{ c }} · {% endif %}{{ p.a_apv }}</div>
+        <div class="meta">{% if let Some(c) = p.a_chef %}{{ ctx.tr.t("famille-semblable-chef") }} {{ c }} · {% endif %}{{ ctx.tr.t1("famille-membres-compte", "n", p.a_membres) }}</div>
+      </div>
+      <div>
+        <a class="titre" href="/familles/{{ p.b_id }}">{{ p.b_nom }}</a>
+        <div class="meta">{% if let Some(c) = p.b_code() %}{{ c }} · {% endif %}{{ p.b_apv }}</div>
+        <div class="meta">{% if let Some(c) = p.b_chef %}{{ ctx.tr.t("famille-semblable-chef") }} {{ c }} · {% endif %}{{ ctx.tr.t1("famille-membres-compte", "n", p.b_membres) }}</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="bouton" href="/familles/fusion?garder={{ p.a_id }}&amp;retirer={{ p.b_id }}">{{ ctx.tr.t("doublons-comparer") }}</a>
+      <form method="post" action="/familles/doublons/ignorer">
+        <input type="hidden" name="a" value="{{ p.a_id }}">
+        <input type="hidden" name="b" value="{{ p.b_id }}">
+        <button class="bouton secondaire" data-confirmer="{{ ctx.tr.t("doublons-pas-doublon-confirmer") }}">{{ ctx.tr.t("doublons-pas-doublon") }}</button>
+      </form>
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% if limite_atteinte %}<p class="meta">{{ ctx.tr.t("doublons-limite") }}</p>{% endif %}
+{% endif %}
+{% endblock %}
