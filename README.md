@@ -101,5 +101,17 @@ Un VPS avec Docker : `cp .env.example .env`, renseigner `POSTGRES_PASSWORD` et `
 docker compose run --rm -e INIT_MOT_DE_PASSE='…' app init --eglise "…" --code … --identifiant admin --nom "…"
 ```
 
+Le service `sauvegarde` copie la base chaque jour dans `./sauvegardes/` (`mangasoavina-AAAA-MM-JJ.dump`,
+30 jours gardés). Ces copies restent sur le serveur : en rapatrier une régulièrement ailleurs. Restauration :
+
+```sh
+docker compose stop app
+docker compose exec -T db pg_restore -U mangasoavina -d mangasoavina --clean --if-exists < sauvegardes/mangasoavina-AAAA-MM-JJ.dump
+docker compose start app
+```
+
+Mise à jour : `git pull && docker compose up -d --build` (les migrations s'appliquent au démarrage).
+Prévoir 4 Go de mémoire sur le VPS pour la compilation.
+
 Variables : `DATABASE_URL` (obligatoire), `ADRESSE_ECOUTE` (`0.0.0.0:8080`), `COOKIE_SECURE` (`true`),
 `SESSION_INACTIVITE_MINUTES` (`30`), `RUST_LOG`, `LOG_JSON`.

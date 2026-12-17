@@ -28,6 +28,36 @@ services:
       COOKIE_SECURE: "true"
       RUST_LOG: info
 
+  # Une copie de la base par jour dans ./sauvegardes ; les copies de plus de 30 jours sont effacées.
+  sauvegarde:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: mangasoavina
+      PGDATABASE: mangasoavina
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Indian/Antananarivo
+    volumes:
+      - ./sauvegardes:/sauvegardes
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          f=/sauvegardes/mangasoavina-$$(date +%F).dump
+          if pg_dump -Fc -f "$$f.tmp"; then
+            mv "$$f.tmp" "$$f" && echo "sauvegarde $$f"
+          else
+            echo "ECHEC de la sauvegarde" >&2
+          fi
+          find /sauvegardes -name 'mangasoavina-*.dump' -mtime +30 -delete
+          sleep 86400
+        done
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
