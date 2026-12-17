@@ -1422,6 +1422,11 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
     let r = c.get("/statistiques").await;
     assert_eq!(r.statut, StatusCode::OK, "{}", r.corps);
     assert!(r.corps.contains("Exporter en PDF"));
+    // Résumé : pas encore d'années passées à comparer.
+    assert!(
+        r.corps
+            .contains("Pas encore de chiffres des années passées")
+    );
     assert!(r.corps.contains("Paroisse test"));
     let corps = r.corps.replace('\n', "").replace("  ", "");
     // Par Faritra : Quartier 1, Quartier 2, total (la protestante n'est pas comptée).
@@ -1485,6 +1490,13 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
     assert_eq!(baptises[5], "92,44%");
     assert_eq!(ligne_stat(&corps, "Mariage entre catholiques")[2], "43");
     assert_eq!(ligne_stat(&corps, "ANTILY"), ["—", "—", "82", "45%"]);
+    // Le résumé de l'année en cours compare maintenant avec l'année passée.
+    let r = c.get("/statistiques").await;
+    assert!(
+        r.corps.contains("La part des non-baptisés augmente"),
+        "{}",
+        r.corps
+    );
 
     // Taux invalide refusé.
     let r = c
@@ -1520,4 +1532,121 @@ async fn statistiques_de_la_paroisse(pool: PgPool) {
         StatusCode::FORBIDDEN
     );
     assert!(!resp.get("/").await.corps.contains("/statistiques"));
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn entrees_et_sorties_de_l_annee(pool: PgPool) {
+    use chrono::Datelike;
+    let t = preparer(&pool).await;
+    let annee = chrono::Utc::now().date_naive().year();
+    let janvier = format!("{annee}-01-01");
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+
+    // Famille recensée : le chef n'est pas une entrée.
+    let f = c.creer_famille("RAKOTO", t.apv1).await;
+    let membres = format!("/familles/{f}/membres");
+    for champs in [
+        vec![("role", "chef"), ("nom", "RAKOTO"), ("sexe", "M")],
+        // Naissance : sans date d'entrée, la date de naissance est prise.
+        vec![
+            ("role", "enfant"),
+            ("nom", "RAKOTO"),
+            ("prenoms", "Bebe"),
+            ("sexe", "F"),
+            ("date_naissance", janvier.as_str()),
+            ("motif_entree", "naissance"),
+        ],
+        vec![
+            ("role", "autre_parent"),
+            ("nom", "RAKOTO"),
+            ("prenoms", "Neny"),
+            ("sexe", "F"),
+            ("motif_entree", "arrivee"),
+            ("date_entree", janvier.as_str()),
+        ],
+        vec![
+            ("role", "enfant"),
+            ("nom", "RAKOTO"),
+            ("prenoms", "Lahy"),
+            ("sexe", "M"),
+        ],
+    ] {
+        let r = c.post(&membres, &champs).await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    let id = |prenoms: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM personne WHERE prenoms = $1")
+                .bind(prenoms)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (bebe, neny, lahy) = (id("Bebe").await, id("Neny").await, id("Lahy").await);
+    let date_bebe: Option<chrono::NaiveDate> =
+        sqlx::query_scalar("SELECT date_entree FROM personne WHERE id = $1")
+            .bind(bebe)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(date_bebe.unwrap().to_string(), janvier);
+    let r = c.get(&format!("/personnes/{neny}")).await;
+    assert!(
+        r.corps
+            .contains("Entrée dans la paroisse : Arrivée dans la paroisse (01/01/")
+    );
+
+    // Décès dans l'année.
+    let r = c
+        .post(
+            &format!("/personnes/{neny}/statut"),
+            &[("statut", "decede"), ("date", janvier.as_str())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+
+    // L'enfant fonde son foyer (nouveau foyer) ; la famille d'origine change d'APV.
+    let foyer = c.creer_famille("RAKOTO Lahy", t.apv2).await;
+    let r = c
+        .post(
+            &format!("/familles/{foyer}/membres/existant"),
+            &[("personne_id", &lahy.to_string()), ("role", "chef")],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    sqlx::query("UPDATE famille_apv SET debut = make_date($2 - 1, 12, 31) WHERE famille_id = $1")
+        .bind(f)
+        .bind(annee)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = c
+        .post(
+            &format!("/familles/{f}/demenager"),
+            &[("apv_id", &t.apv2.to_string()), ("date", janvier.as_str())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+
+    let r = c.get("/statistiques").await;
+    let corps = r.corps.replace('\n', "").replace("  ", "");
+    assert_eq!(ligne_stat(&corps, "Naissances"), ["0", "0", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Arrivées dans la paroisse"),
+        ["0", "0", "1"]
+    );
+    assert_eq!(ligne_stat(&corps, "Décès"), ["0", "0", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Solde (entrées − sorties)"),
+        ["+0", "+0", "+1"]
+    );
+    assert_eq!(ligne_stat(&corps, "Nouveaux foyers"), ["0", "0", "1"]);
+    assert_eq!(
+        ligne_stat(&corps, "Familles ayant changé d&#39;APV"),
+        ["0", "0", "1"]
+    );
+    assert!(corps.contains("La paroisse gagne des membres"));
 }

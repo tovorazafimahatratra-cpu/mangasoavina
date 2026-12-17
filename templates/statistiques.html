@@ -19,6 +19,20 @@
 </div>
 <p class="aide ecran-seulement">{{ ctx.tr.t("stat-exporter-pdf-aide") }}</p>
 
+<section class="resume">
+<h2>{{ ctx.tr.t("stat-resume") }}</h2>
+{% if !resume.positifs.is_empty() %}
+<h3>{{ ctx.tr.t("stat-points-positifs") }}</h3>
+<ul>{% for p in resume.positifs %}<li>{{ p }}</li>{% endfor %}</ul>
+{% endif %}
+{% if !resume.attention.is_empty() %}
+<h3>{{ ctx.tr.t("stat-points-attention") }}</h3>
+<ul>{% for p in resume.attention %}<li>{{ p }}</li>{% endfor %}</ul>
+{% endif %}
+<p><strong>{{ resume.conclusion }}</strong></p>
+{% for r in resume.remarques %}<p class="aide">{{ r }}</p>{% endfor %}
+</section>
+
 <h2>{{ ctx.tr.t("stat-par-faritra") }}</h2>
 <p class="meta">{{ ctx.tr.t1("stat-etat-au", "date", date_calcul) }}</p>
 {% if faritra.is_empty() %}
@@ -63,6 +77,17 @@
   </tbody>
 </table></div>
 <p class="aide">{{ ctx.tr.t("stat-sacrements-aide") }}</p>
+
+<h2>{{ ctx.tr.t("stat-mouvements") }}</h2>
+<div class="defile"><table class="stat">
+  <thead><tr><th></th>{% for a in annees %}<th class="n">{{ a }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for l in mouvements %}
+  <tr><th>{{ ctx.tr.t(l.cle) }}</th>{% for v in l.valeurs %}<td class="n">{% if l.cle == "stat-solde" %}<strong>{{ v }}</strong>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="aide">{{ ctx.tr.t("stat-mouvements-aide") }}</p>
 
 <h2>{{ ctx.tr.t("stat-organisations") }}</h2>
 {% for b in organisations %}

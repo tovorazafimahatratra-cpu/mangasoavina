@@ -127,6 +127,8 @@ pub struct Personne {
     pub telephone: Option<String>,
     pub profession: Option<String>,
     pub pratiquant: Option<bool>,
+    pub motif_entree: String,
+    pub date_entree: Option<NaiveDate>,
     pub modifie_le: DateTime<Utc>,
     pub version: i32,
 }

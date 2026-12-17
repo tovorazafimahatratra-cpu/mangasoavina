@@ -131,6 +131,11 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
 }
 .en-ligne input.numero { flex: 0 0 8.5rem; width: 8.5rem; }
 
+.resume { background: #fff; border: 1px solid var(--bord); border-left: 4px solid var(--bleu); border-radius: var(--rayon); padding: .2rem 1rem .6rem; }
+.resume h2 { margin-top: .8rem; }
+.resume h3 { font-size: 1rem; margin: .8rem 0 .3rem; }
+.resume ul { margin: 0; padding-left: 1.2rem; }
+
 /* Statistiques : rapport A4 imprimable ou enregistré en PDF. */
 .impression-seulement { display: none; }
 .entete-rapport { align-items: center; gap: .8rem; margin-bottom: .8rem; }
@@ -145,4 +150,5 @@ label.case input { width: 26px; height: 26px; min-height: 0; flex: 0 0 auto; }
   table.stat thead th { text-align: center; font-weight: 700; }
   h2, h3 { break-after: avoid; }
   .aide { font-size: 8.5pt; }
+  .resume { border: 1px solid #000; break-inside: avoid; }
 }

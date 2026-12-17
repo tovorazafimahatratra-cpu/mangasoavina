@@ -153,6 +153,31 @@ impl Tr {
         self.formater(cle, Some(&args))
     }
 
+    /// Texte avec plusieurs arguments nommés, passés comme texte.
+    pub fn tn(&self, cle: &str, valeurs: &[(&str, String)]) -> String {
+        let mut args = FluentArgs::new();
+        for (nom, v) in valeurs {
+            args.set(nom.to_string(), FluentValue::from(v.clone()));
+        }
+        self.formater(cle, Some(&args))
+    }
+
+    /// Motif d'entrée dans la paroisse.
+    pub fn entree(&self, motif: impl AsRef<str>) -> String {
+        self.t(&format!("entree-{}", motif.as_ref()))
+    }
+
+    /// Énumération : « a, b et c ».
+    pub fn liste(&self, elements: &[String]) -> String {
+        match elements {
+            [] => String::new(),
+            [seul] => seul.clone(),
+            [debut @ .., dernier] => {
+                format!("{} {} {}", debut.join(", "), self.t("mot-et"), dernier)
+            }
+        }
+    }
+
     pub fn date(&self, d: impl Valeur<Option<NaiveDate>>) -> String {
         match d.valeur() {
             Some(d) => d.format("%d/%m/%Y").to_string(),
