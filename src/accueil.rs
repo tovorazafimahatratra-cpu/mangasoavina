@@ -17,6 +17,8 @@ pub struct LigneApv {
     pub quartier_nom: String,
     pub familles: i64,
     pub familles_verifiees: i64,
+    /// Familles vérifiées depuis le 1er janvier (vérification annuelle).
+    pub verifiees_annee: i64,
     pub personnes: i64,
     pub hommes: i64,
     pub femmes: i64,
@@ -26,6 +28,7 @@ pub struct LigneApv {
 pub struct Totaux {
     pub familles: i64,
     pub familles_verifiees: i64,
+    pub verifiees_annee: i64,
     pub personnes: i64,
     pub hommes: i64,
     pub femmes: i64,
@@ -54,6 +57,8 @@ pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Resp
          SELECT a.id AS apv_id, a.nom AS apv_nom, q.nom AS quartier_nom,
                 (SELECT count(*) FROM familles x WHERE x.apv_id = a.id) AS familles,
                 (SELECT count(*) FROM familles x WHERE x.apv_id = a.id AND x.verifiee_le IS NOT NULL) AS familles_verifiees,
+                (SELECT count(*) FROM familles x WHERE x.apv_id = a.id
+                   AND x.verifiee_le >= date_trunc('year', current_date)) AS verifiees_annee,
                 (SELECT count(*) FROM membres m WHERE m.apv_id = a.id) AS personnes,
                 (SELECT count(*) FROM membres m WHERE m.apv_id = a.id AND m.sexe = 'M') AS hommes,
                 (SELECT count(*) FROM membres m WHERE m.apv_id = a.id AND m.sexe = 'F') AS femmes
@@ -68,6 +73,7 @@ pub async fn page(State(etat): State<AppState>, u: Utilisateur) -> Resultat<Resp
     let totaux = lignes.iter().fold(Totaux::default(), |mut t, l| {
         t.familles += l.familles;
         t.familles_verifiees += l.familles_verifiees;
+        t.verifiees_annee += l.verifiees_annee;
         t.personnes += l.personnes;
         t.hommes += l.hommes;
         t.femmes += l.femmes;

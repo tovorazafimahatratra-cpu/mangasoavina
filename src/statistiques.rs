@@ -13,7 +13,7 @@ use askama::Template;
 use axum::Form;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
-use chrono::Datelike;
+use chrono::{Datelike, NaiveDate};
 use serde::Deserialize;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
@@ -316,7 +316,7 @@ async fn organisations(pool: &PgPool) -> Resultat<Vec<OrgBrute>> {
         "SELECT o.id, c.nom AS categorie, o.nom, o.active,
                 (SELECT count(*) FROM adhesion_organisation ad
                    JOIN personne p ON p.id = ad.personne_id AND p.statut = 'actif'
-                  WHERE ad.organisation_id = o.id) AS membres
+                  WHERE ad.organisation_id = o.id AND ad.fin IS NULL) AS membres
          FROM organisation o JOIN categorie_organisation c ON c.id = o.categorie_id
          ORDER BY c.ordre, c.nom, o.nom",
     )
@@ -340,6 +340,32 @@ async fn organisations_annees(
         .into_iter()
         .map(|(o, a, m, f)| ((o, a), (m, f)))
         .collect())
+}
+
+/// Membres de chaque organisation au 31 décembre d'une année passée,
+/// d'après l'historique des inscriptions ; rien pour une année antérieure à
+/// la première inscription saisie dans l'application.
+async fn membres_fin_annee(pool: &PgPool, annee: i32) -> Resultat<Option<HashMap<Uuid, i64>>> {
+    let suivi: bool = sqlx::query_scalar(
+        "SELECT coalesce(min(cree_le)::date <= make_date($1, 12, 31), false) FROM adhesion_organisation",
+    )
+    .bind(annee)
+    .fetch_one(pool)
+    .await?;
+    if !suivi {
+        return Ok(None);
+    }
+    let lignes = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT o.id, count(ad.id) FILTER (
+                  WHERE coalesce(ad.depuis, ad.cree_le::date) <= make_date($1, 12, 31)
+                    AND (ad.fin IS NULL OR ad.fin > make_date($1, 12, 31)))
+         FROM organisation o LEFT JOIN adhesion_organisation ad ON ad.organisation_id = o.id
+         GROUP BY o.id",
+    )
+    .bind(annee)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(lignes.into_iter().collect()))
 }
 
 pub struct LigneOrg {
@@ -484,6 +510,12 @@ pub async fn page(
 
     let orgs = organisations(pool).await?;
     let enregistres = organisations_annees(pool, &annees).await?;
+    let mut historiques = HashMap::new();
+    for a in &annees {
+        if *a != courante {
+            historiques.insert(*a, membres_fin_annee(pool, *a).await?);
+        }
+    }
     let mut blocs: Vec<BlocOrg> = vec![];
     let mut pour_resume = vec![];
     for o in orgs {
@@ -497,6 +529,7 @@ pub async fn page(
                         .get(&(o.id, *a))
                         .and_then(|e| e.0)
                         .map(i64::from)
+                        .or_else(|| historiques.get(a)?.as_ref()?.get(&o.id).copied())
                 }
             })
             .collect();
@@ -582,6 +615,7 @@ struct PageBilan {
     ctx: Ctx,
     annee: i32,
     courante: bool,
+    auto: bool,
     population: Vec<ChampBilan>,
     sacrements: Vec<ChampBilan>,
     organisations: Vec<ChampOrg>,
@@ -643,6 +677,7 @@ pub async fn page_bilan(
         ctx: Ctx::new(&u, "statistiques"),
         annee,
         courante: annee == courante,
+        auto: bilan_auto_actif(pool).await?,
         population: POPULATION.iter().map(|c| champ(c, &population)).collect(),
         sacrements: SACREMENTS.iter().map(|c| champ(c, &sacrements)).collect(),
         organisations,
@@ -684,19 +719,8 @@ pub async fn enregistrer_bilan(
         .fetch_all(pool)
         .await?;
     if annee == courante {
-        let population = total(&population_par_faritra(pool).await?);
-        let sacrements = sacrements_annee(pool, annee).await?;
-        for c in POPULATION {
-            valeurs.push((c.to_string(), population.get(*c).copied()));
-        }
-        for c in SACREMENTS {
-            valeurs.push((c.to_string(), sacrements.get(*c).copied()));
-        }
-        let membres: HashMap<Uuid, i64> = organisations(pool)
-            .await?
-            .into_iter()
-            .map(|o| (o.id, o.membres))
-            .collect();
+        let (calcules, membres) = photo(pool, annee).await?;
+        valeurs = calcules;
         for id in ids {
             let taux = entier(form.get(&format!("taux_{id}")), 100)?;
             orgs.push((id, membres.get(&id).copied(), taux));
@@ -714,9 +738,43 @@ pub async fn enregistrer_bilan(
             orgs.push((id, membres, taux));
         }
     }
+    stocker(pool, Some(u.id), annee, &valeurs, &orgs).await?;
+    Ok(Redirect::to(&format!("/statistiques?annee={annee}")).into_response())
+}
 
+/// Chiffres calculés à enregistrer pour une année : population et foyers
+/// (état du jour), sacrements de l'année, membres actuels des organisations.
+async fn photo(
+    pool: &PgPool,
+    annee: i32,
+) -> Resultat<(Vec<(String, Option<i64>)>, HashMap<Uuid, i64>)> {
+    let population = total(&population_par_faritra(pool).await?);
+    let sacrements = sacrements_annee(pool, annee).await?;
+    let mut valeurs = vec![];
+    for c in POPULATION {
+        valeurs.push((c.to_string(), population.get(*c).copied()));
+    }
+    for c in SACREMENTS {
+        valeurs.push((c.to_string(), sacrements.get(*c).copied()));
+    }
+    let membres = organisations(pool)
+        .await?
+        .into_iter()
+        .map(|o| (o.id, o.membres))
+        .collect();
+    Ok((valeurs, membres))
+}
+
+/// Enregistre le bilan d'une année (une valeur absente efface la valeur enregistrée).
+async fn stocker(
+    pool: &PgPool,
+    utilisateur: Option<Uuid>,
+    annee: i32,
+    valeurs: &[(String, Option<i64>)],
+    orgs: &[(Uuid, Option<i64>, Option<i64>)],
+) -> Resultat<()> {
     let mut tx = pool.begin().await?;
-    for (code, v) in &valeurs {
+    for (code, v) in valeurs {
         match v {
             Some(v) => {
                 sqlx::query(
@@ -738,7 +796,7 @@ pub async fn enregistrer_bilan(
             }
         }
     }
-    for (id, membres, taux) in &orgs {
+    for (id, membres, taux) in orgs {
         if membres.is_none() && taux.is_none() {
             sqlx::query("DELETE FROM organisation_annee WHERE organisation_id = $1 AND annee = $2")
                 .bind(id)
@@ -762,15 +820,119 @@ pub async fn enregistrer_bilan(
     }
     tracer(
         &mut *tx,
-        Some(u.id),
-        "modification",
+        utilisateur,
+        if utilisateur.is_some() {
+            "modification"
+        } else {
+            "enregistrement_automatique"
+        },
         "bilan_annuel",
         None,
         Some(serde_json::json!({ "annee": annee })),
     )
     .await?;
     tx.commit().await?;
-    Ok(Redirect::to(&format!("/statistiques?annee={annee}")).into_response())
+    Ok(())
+}
+
+// ------------------------------------- Enregistrement automatique au 31 décembre
+
+const PARAM_AUTO: &str = "bilan_auto";
+const PARAM_AUTO_FAIT: &str = "bilan_auto_annee";
+
+async fn parametre(pool: &PgPool, cle: &str) -> Resultat<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT valeur FROM parametre WHERE cle = $1")
+            .bind(cle)
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
+async fn fixer_parametre(pool: &PgPool, cle: &str, valeur: &str) -> Resultat<()> {
+    sqlx::query(
+        "INSERT INTO parametre (cle, valeur) VALUES ($1, $2)
+         ON CONFLICT (cle) DO UPDATE SET valeur = EXCLUDED.valeur",
+    )
+    .bind(cle)
+    .bind(valeur)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn bilan_auto_actif(pool: &PgPool) -> Resultat<bool> {
+    Ok(parametre(pool, PARAM_AUTO).await?.as_deref() == Some("oui"))
+}
+
+/// Si l'option est active, enregistre les chiffres de l'année le 31 décembre
+/// (ou en janvier pour l'année écoulée, si le serveur était arrêté ce jour-là),
+/// une seule fois par année. Les taux de participation déjà saisis sont gardés.
+/// Renvoie l'année enregistrée.
+pub async fn bilan_auto_si_besoin(pool: &PgPool, jour: NaiveDate) -> Resultat<Option<i32>> {
+    if !bilan_auto_actif(pool).await? {
+        return Ok(None);
+    }
+    let annee = if jour.month() == 12 && jour.day() == 31 {
+        jour.year()
+    } else if jour.month() == 1 {
+        jour.year() - 1
+    } else {
+        return Ok(None);
+    };
+    if parametre(pool, PARAM_AUTO_FAIT).await?.as_deref() == Some(annee.to_string().as_str()) {
+        return Ok(None);
+    }
+    let (valeurs, membres) = photo(pool, annee).await?;
+    let taux = organisations_annees(pool, &[annee]).await?;
+    let orgs: Vec<(Uuid, Option<i64>, Option<i64>)> = membres
+        .into_iter()
+        .map(|(id, m)| {
+            let t = taux.get(&(id, annee)).and_then(|e| e.1).map(i64::from);
+            (id, Some(m), t)
+        })
+        .collect();
+    stocker(pool, None, annee, &valeurs, &orgs).await?;
+    fixer_parametre(pool, PARAM_AUTO_FAIT, &annee.to_string()).await?;
+    tracing::info!(annee, "chiffres de l'année enregistrés automatiquement");
+    Ok(Some(annee))
+}
+
+/// Tâche de fond du serveur : vérifie chaque heure s'il faut enregistrer.
+pub async fn tache_bilan_auto(pool: PgPool) {
+    let mut minuterie = tokio::time::interval(std::time::Duration::from_secs(3600));
+    loop {
+        minuterie.tick().await;
+        if let Err(e) = bilan_auto_si_besoin(&pool, aujourd_hui()).await {
+            tracing::error!(erreur = %e, "enregistrement automatique des chiffres de l'année");
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct FormBilanAuto {
+    #[serde(default)]
+    actif: String,
+}
+
+pub async fn changer_bilan_auto(
+    State(etat): State<AppState>,
+    u: Utilisateur,
+    Form(f): Form<FormBilanAuto>,
+) -> Resultat<Response> {
+    u.exiger(u.peut_saisir_bilan())?;
+    let actif = !f.actif.is_empty();
+    fixer_parametre(&etat.pool, PARAM_AUTO, if actif { "oui" } else { "non" }).await?;
+    tracer(
+        &etat.pool,
+        Some(u.id),
+        "modification",
+        "parametre",
+        None,
+        Some(serde_json::json!({ PARAM_AUTO: actif })),
+    )
+    .await?;
+    Ok(Redirect::to("/statistiques/bilan").into_response())
 }
 
 #[cfg(test)]

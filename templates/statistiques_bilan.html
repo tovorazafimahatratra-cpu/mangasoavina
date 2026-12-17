@@ -8,6 +8,12 @@
 {% else %}
 <p class="carte">{{ ctx.tr.t("stat-bilan-passee-aide") }}</p>
 {% endif %}
+<form method="post" action="/statistiques/bilan-auto" class="carte">
+  <label class="case"><input type="checkbox" name="actif" value="1" {% if auto %}checked{% endif %}> {{ ctx.tr.t("stat-bilan-auto") }}</label>
+  <p class="aide">{{ ctx.tr.t("stat-bilan-auto-aide") }}</p>
+  <button class="bouton secondaire">{{ ctx.tr.t("action-enregistrer") }}</button>
+</form>
+
 <form method="post" action="/statistiques/bilan">
 <input type="hidden" name="annee" value="{{ annee }}">
 

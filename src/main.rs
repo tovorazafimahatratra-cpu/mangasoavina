@@ -84,6 +84,9 @@ async fn main() -> anyhow::Result<()> {
         pool,
         config: Arc::new(config),
     };
+    tokio::spawn(mangasoavina::statistiques::tache_bilan_auto(
+        etat.pool.clone(),
+    ));
     let ecoute = tokio::net::TcpListener::bind(&adresse).await?;
     tracing::info!(%adresse, "serveur démarré");
     axum::serve(ecoute, app(etat))

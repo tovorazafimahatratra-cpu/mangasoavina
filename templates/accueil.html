@@ -5,6 +5,7 @@
 <div class="grille">
   <div class="chiffre"><strong>{{ totaux.familles }}</strong><span>{{ ctx.tr.t("accueil-familles") }}</span></div>
   <div class="chiffre"><strong>{{ totaux.familles_verifiees }}</strong><span>{{ ctx.tr.t("accueil-familles-verifiees") }}</span></div>
+  <div class="chiffre"><strong><a href="/familles?a_verifier=1">{{ totaux.familles - totaux.verifiees_annee }}</a></strong><span>{{ ctx.tr.t("accueil-a-verifier-annee") }}</span></div>
   <div class="chiffre"><strong>{{ totaux.personnes }}</strong><span>{{ ctx.tr.t("accueil-personnes") }}</span></div>
   <div class="chiffre"><strong>{{ totaux.hommes }} / {{ totaux.femmes }}</strong><span>{{ ctx.tr.t("accueil-hommes-femmes") }}</span></div>
 </div>
@@ -21,6 +22,7 @@
   <thead><tr>
     <th>{{ ctx.tr.t("champ-quartier") }}</th><th>{{ ctx.tr.t("champ-apv") }}</th>
     <th class="n">{{ ctx.tr.t("accueil-familles") }}</th><th class="n">{{ ctx.tr.t("accueil-familles-verifiees") }}</th>
+    <th class="n">{{ ctx.tr.t("accueil-a-verifier-annee") }}</th>
     <th class="n">{{ ctx.tr.t("accueil-personnes") }}</th><th class="n">{{ ctx.tr.t("accueil-hommes-femmes") }}</th>
   </tr></thead>
   <tbody>
@@ -29,6 +31,7 @@
     <td>{{ l.quartier_nom }}</td>
     <td><a href="/familles?apv={{ l.apv_id }}">{{ l.apv_nom }}</a></td>
     <td class="n">{{ l.familles }}</td><td class="n">{{ l.familles_verifiees }}</td>
+    <td class="n">{% if l.familles > l.verifiees_annee %}<a href="/familles?apv={{ l.apv_id }}&amp;a_verifier=1">{{ l.familles - l.verifiees_annee }}</a>{% else %}0{% endif %}</td>
     <td class="n">{{ l.personnes }}</td><td class="n">{{ l.hommes }} / {{ l.femmes }}</td>
   </tr>
   {% endfor %}
