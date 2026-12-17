@@ -5,6 +5,7 @@ pub mod accueil;
 pub mod audit;
 pub mod auth;
 pub mod config;
+pub mod doublons;
 pub mod erreur;
 pub mod familles;
 pub mod i18n;
@@ -111,6 +112,12 @@ pub fn app(etat: AppState) -> Router {
         // Familles
         .route("/familles", get(familles::liste).post(familles::creer))
         .route("/familles/nouvelle", get(familles::nouvelle))
+        .route("/familles/doublons", get(doublons::page))
+        .route("/familles/doublons/ignorer", post(doublons::ignorer))
+        .route(
+            "/familles/fusion",
+            get(doublons::page_fusion).post(doublons::fusionner),
+        )
         .route(
             "/familles/{id}",
             get(familles::fiche).post(familles::enregistrer),

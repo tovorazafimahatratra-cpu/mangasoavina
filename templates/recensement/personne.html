@@ -38,6 +38,7 @@
     <label class="case"><input type="checkbox" name="confirmer_doublon" value="1" required> {{ ctx.tr.t("doublon-confirmer") }}</label>
   </div>
   {% endif %}
+  {% include "familles/semblables.html" %}
 
   {% if roles.len() > 1 %}
   <label for="role">{{ ctx.tr.t("champ-role") }}</label>

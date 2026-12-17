@@ -6,6 +6,7 @@
 <div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
 {% endif %}
 <form class="carte" method="post" action="{% if let Some(id) = famille_id %}/familles/{{ id }}{% else %}/familles{% endif %}">
+  {% include "familles/semblables.html" %}
   <label for="nom_usuel">{{ ctx.tr.t("champ-nom-famille") }}</label>
   <input id="nom_usuel" name="nom_usuel" value="{{ form.nom_usuel }}" required autofocus autocapitalize="characters">
   <p class="aide">{{ ctx.tr.t("aide-nom-famille") }}</p>

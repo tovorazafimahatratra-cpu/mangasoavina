@@ -1757,3 +1757,445 @@ async fn verification_annuelle_et_enregistrement_automatique(pool: PgPool) {
         None
     );
 }
+
+// ------------------------------------------------------ Doublons de familles
+
+/// Étape du chef du questionnaire ; `extra` ajoute des champs (confirmations).
+async fn poster_chef(
+    c: &mut Client,
+    apv: Uuid,
+    nom: &str,
+    prenoms: &str,
+    naissance: &str,
+    telephone: &str,
+    extra: &[(&str, &str)],
+) -> Rep {
+    let apv = apv.to_string();
+    let mut champs = vec![
+        ("foyer_apv", apv.as_str()),
+        ("foyer_telephone", telephone),
+        ("role", "chef"),
+        ("nom", nom),
+        ("prenoms", prenoms),
+        ("sexe", "M"),
+        ("date_naissance", naissance),
+    ];
+    champs.extend_from_slice(extra);
+    c.post("/recensement/nouveau/chef", &champs).await
+}
+
+fn famille_de(r: &Rep) -> Uuid {
+    r.location
+        .as_deref()
+        .expect("redirection attendue")
+        .split('/')
+        .nth(2)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+async fn nombre_familles(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM famille")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn famille_semblable_signalee_avant_creation(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut admin = Client::new(&pool);
+    admin.connexion("admin").await;
+    let r = poster_chef(
+        &mut admin,
+        t.apv1,
+        "Rakoto",
+        "Jean",
+        "1975-03-02",
+        "034 00 000 00",
+        &[],
+    )
+    .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert_eq!(nombre_familles(&pool).await, 1);
+
+    // Le responsable (en malgache) saisit la même famille : nom proche dans
+    // le même APV. Pas de case pour passer outre, même en l'envoyant.
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    for extra in [&[][..], &[("confirmer_famille", "1")][..]] {
+        let r = poster_chef(&mut resp, t.apv1, "RAKOTÓ", "Jean Paul", "", "", extra).await;
+        assert_eq!(r.statut, StatusCode::OK);
+        assert!(r.corps.contains("Toa efa voasoratra"), "{}", r.corps);
+        assert!(r.corps.contains("RAKOTO Jean"));
+        assert!(r.corps.contains("anarana mitovitovy"));
+        assert!(!r.corps.contains(r#"name="confirmer_famille""#));
+    }
+    assert_eq!(nombre_familles(&pool).await, 1);
+
+    // Même téléphone écrit autrement, autre nom.
+    let r = poster_chef(
+        &mut resp,
+        t.apv1,
+        "Rabe",
+        "Paul",
+        "1980-01-01",
+        "+261 34 00 000 00",
+        &[],
+    )
+    .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains("laharan-telefaonina mitovy"));
+
+    // Même chef (nom et date de naissance) inscrit dans un autre APV : la
+    // famille est signalée, avec le doublon de personne.
+    let r = poster_chef(&mut admin, t.apv2, "Rakoto", "Jean", "1975-03-02", "", &[]).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains("même chef de famille ou conjoint"));
+    assert!(r.corps.contains(r#"name="confirmer_doublon""#));
+    assert!(r.corps.contains(r#"name="confirmer_famille""#));
+
+    // Famille sans ressemblance : créée directement.
+    let r = poster_chef(&mut resp, t.apv1, "Randria", "Hery", "1990-05-05", "", &[]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert_eq!(nombre_familles(&pool).await, 2);
+
+    // L'administrateur peut confirmer qu'il s'agit d'une autre famille.
+    let r = poster_chef(
+        &mut admin,
+        t.apv1,
+        "Rakoto",
+        "Jean Paul",
+        "1990-01-01",
+        "",
+        &[("confirmer_famille", "1")],
+    )
+    .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let f = famille_de(&r);
+    let confirme: bool = sqlx::query_scalar(
+        "SELECT (details->>'doublon_confirme')::boolean FROM journal_audit
+          WHERE entite = 'famille' AND action = 'creation' AND entite_id = $1",
+    )
+    .bind(f)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(confirme);
+
+    // Ancien formulaire de création : même contrôle.
+    let apv = t.apv1.to_string();
+    let r = admin
+        .post(
+            "/familles",
+            &[("nom_usuel", "Rakoto Jean"), ("apv_id", &apv)],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(r#"name="confirmer_famille""#));
+    let r = resp
+        .post(
+            "/familles",
+            &[
+                ("nom_usuel", "Rakoto Jean"),
+                ("apv_id", &apv),
+                ("confirmer_famille", "1"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    let r = admin
+        .post(
+            "/familles",
+            &[
+                ("nom_usuel", "Rakoto Jean"),
+                ("apv_id", &apv),
+                ("confirmer_famille", "1"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    assert_eq!(nombre_familles(&pool).await, 4);
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn fusion_de_deux_familles_saisies_deux_fois(pool: PgPool) {
+    let t = preparer(&pool).await;
+    sqlx::query("UPDATE apv SET numero = 201 WHERE id = $1")
+        .bind(t.apv1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+
+    // Première saisie : chef baptisé et un enfant.
+    let r = poster_chef(
+        &mut c,
+        t.apv1,
+        "Rakoto",
+        "Jean",
+        "1975-03-02",
+        "",
+        &[("sac_bapteme", "1")],
+    )
+    .await;
+    let f1 = famille_de(&r);
+    let enfant = |prenom: &'static str, naissance: &'static str| {
+        vec![
+            ("role", "enfant"),
+            ("nom", "RAKOTO"),
+            ("prenoms", prenom),
+            ("sexe", "M"),
+            ("date_naissance", naissance),
+        ]
+    };
+    let r = c
+        .post(
+            &format!("/recensement/{f1}/enfants"),
+            &enfant("Hery", "2005-01-01"),
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+
+    // Seconde saisie de la même famille (confirmée par erreur) : le chef
+    // marié, un autre enfant, et le téléphone.
+    let r = poster_chef(
+        &mut c,
+        t.apv1,
+        "Rakoto",
+        "Jean",
+        "1975-03-02",
+        "034 11 222 33",
+        &[
+            ("confirmer_doublon", "1"),
+            ("confirmer_famille", "1"),
+            ("sac_mariage", "1"),
+        ],
+    )
+    .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let f2 = famille_de(&r);
+    let r = c
+        .post(
+            &format!("/recensement/{f2}/enfants"),
+            &enfant("Fara", "2008-02-02"),
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let membre = |f: Uuid, prenoms: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "SELECT p.id FROM personne p JOIN appartenance_famille af ON af.personne_id = p.id
+                  WHERE af.famille_id = $1 AND af.fin IS NULL AND p.prenoms = $2",
+            )
+            .bind(f)
+            .bind(prenoms)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (chef1, chef2, fara) = (
+        membre(f1, "Jean").await,
+        membre(f2, "Jean").await,
+        membre(f2, "Fara").await,
+    );
+
+    // Page des doublons : réservée à l'administrateur et au secrétariat.
+    let mut resp = Client::new(&pool);
+    resp.connexion("resp1").await;
+    assert_eq!(
+        resp.get("/familles/doublons").await.statut,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        resp.get(&format!("/familles/fusion?garder={f1}&retirer={f2}"))
+            .await
+            .statut,
+        StatusCode::FORBIDDEN
+    );
+    let r = c.get("/familles/doublons").await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(
+        r.corps.contains(&format!("garder={f1}&amp;retirer={f2}"))
+            || r.corps.contains(&format!("garder={f2}&amp;retirer={f1}"))
+    );
+    assert!(r.corps.contains("même chef de famille ou conjoint"));
+    assert!(
+        c.get("/familles")
+            .await
+            .corps
+            .contains("/familles/doublons")
+    );
+
+    // Comparaison : le chef en double est reconnu, l'enfant Fara est ajouté.
+    let r = c
+        .get(&format!("/familles/fusion?garder={f1}&retirer={f2}"))
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(
+        r.corps
+            .contains(&format!(r#"<option value="{chef1}" selected>"#))
+    );
+
+    let versions: Vec<(Uuid, i32)> =
+        sqlx::query_as("SELECT id, version FROM famille WHERE id = ANY($1)")
+            .bind(vec![f1, f2])
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let version = |f: Uuid| {
+        versions
+            .iter()
+            .find(|(id, _)| *id == f)
+            .unwrap()
+            .1
+            .to_string()
+    };
+    let (g, rt) = (f1.to_string(), f2.to_string());
+    let (vg, vr) = (version(f1), version(f2));
+    let (m_chef, m_fara, r_chef, r_fara) = (
+        format!("m_{chef2}"),
+        format!("m_{fara}"),
+        format!("r_{chef2}"),
+        format!("r_{fara}"),
+    );
+    let chef1_s = chef1.to_string();
+
+    // Version périmée : refus.
+    let r = c
+        .post(
+            "/familles/fusion",
+            &[
+                ("garder", &g),
+                ("retirer", &rt),
+                ("version_garder", "0"),
+                ("version_retirer", &vr),
+                (&m_chef, &chef1_s),
+                (&m_fara, "nouveau"),
+                (&r_fara, "enfant"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::CONFLICT);
+
+    let r = c
+        .post(
+            "/familles/fusion",
+            &[
+                ("garder", &g),
+                ("retirer", &rt),
+                ("version_garder", &vg),
+                ("version_retirer", &vr),
+                (&m_chef, &chef1_s),
+                (&r_chef, "autre_parent"),
+                (&m_fara, "nouveau"),
+                (&r_fara, "enfant"),
+            ],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/familles/{f1}").as_str())
+    );
+
+    // Famille conservée : trois membres, un seul chef, téléphone récupéré.
+    let membres: Vec<(String, String)> = sqlx::query_as(
+        "SELECT p.prenoms, af.role::text FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
+          WHERE af.famille_id = $1 AND af.fin IS NULL ORDER BY p.prenoms",
+    )
+    .bind(f1)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        membres,
+        vec![
+            ("Fara".into(), "enfant".into()),
+            ("Hery".into(), "enfant".into()),
+            ("Jean".into(), "chef".into()),
+        ]
+    );
+    let tel: Option<String> = sqlx::query_scalar("SELECT telephone FROM famille WHERE id = $1")
+        .bind(f1)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tel.as_deref(), Some("034 11 222 33"));
+    // Le chef en double est supprimé, son mariage passe sur la fiche conservée.
+    let existe: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM personne WHERE id = $1)")
+        .bind(chef2)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!existe);
+    let sacrements: Vec<String> = sqlx::query_scalar(
+        "SELECT sacrement_code FROM sacrement_recu WHERE personne_id = $1 ORDER BY sacrement_code",
+    )
+    .bind(chef1)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sacrements, vec!["bapteme", "mariage"]);
+
+    // La famille retirée sort des listes, ses liens mènent à la famille conservée.
+    let liste = c.get("/familles").await.corps;
+    assert_eq!(liste.matches(&format!("/familles/{f2}")).count(), 0);
+    assert_eq!(
+        c.get(&format!("/familles/{f2}")).await.location.as_deref(),
+        Some(format!("/familles/{f1}").as_str())
+    );
+    assert_eq!(
+        c.get("/f/201-002").await.location.as_deref(),
+        Some(format!("/familles/{f1}").as_str())
+    );
+    assert!(!c.get("/familles/doublons").await.corps.contains(&rt));
+    // Une famille déjà fusionnée ne peut pas l'être une seconde fois.
+    assert_eq!(
+        c.get(&format!("/familles/fusion?garder={f1}&retirer={f2}"))
+            .await
+            .statut,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn paire_declaree_distincte(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+    let f1 = c.creer_famille("RAKOTO Jean", t.apv1).await;
+    let apv = t.apv1.to_string();
+    let r = c
+        .post(
+            "/familles",
+            &[
+                ("nom_usuel", "RAKOTO Jeanne"),
+                ("apv_id", &apv),
+                ("confirmer_famille", "1"),
+            ],
+        )
+        .await;
+    let f2: Uuid = r
+        .location
+        .unwrap()
+        .trim_start_matches("/familles/")
+        .parse()
+        .unwrap();
+    let r = c.get("/familles/doublons").await;
+    assert!(r.corps.contains("nom proche dans le même APV"));
+    let r = c
+        .post(
+            "/familles/doublons/ignorer",
+            &[("a", &f2.to_string()), ("b", &f1.to_string())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let r = c.get("/familles/doublons").await;
+    assert!(!r.corps.contains(&f1.to_string()));
+    assert!(r.corps.contains("Aucun doublon possible"));
+}

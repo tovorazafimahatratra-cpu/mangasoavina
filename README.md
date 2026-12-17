@@ -32,6 +32,15 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   La carte à imprimer porte le nom de la paroisse, le QR code, le numéro et le Faritra / APV. Une famille qui
   change d'APV reçoit un nouveau numéro ; son ancienne carte mène toujours à sa fiche. La liste des familles se
   recherche aussi par numéro.
+- **Doublons de familles** : avant de créer une famille (questionnaire ou ancien formulaire), l'application
+  affiche les familles qui lui ressemblent : nom proche dans le même APV (sans accents, par trigrammes), même
+  numéro de téléphone (famille, chef ou conjoint ; `034 12 345 67` = `+261 34 12 345 67`), ou même chef / conjoint
+  déjà inscrit dans une autre famille. Seuls l'administrateur et le secrétariat peuvent confirmer qu'il s'agit
+  d'une autre famille ; les responsables de quartier et d'APV complètent la fiche existante. La page
+  « Doublons possibles » (administrateur, secrétariat) liste les paires suspectes : on peut les déclarer distinctes,
+  ou les fusionner en indiquant pour chaque membre s'il est la même personne qu'un membre de la famille conservée
+  (sacrements, organisations et historique réunis sur une seule fiche) ou s'il y est ajouté. La famille retirée
+  garde son numéro : son ancienne carte QR mène à la famille conservée.
 - **Sacrements** : référentiel bilingue en base (Batemy, Katekomena, Konfesy I, Komonio I,
   Fankaherezana, Mariazy, Mariazy « Disparite de culte »…), saisie des sacrements reçus (date, paroisse,
   officiant, n° de registre). Le prêtre, le secrétariat et l'administrateur saisissent les registres ;
@@ -76,6 +85,7 @@ Organisation du code :
 | `src/auth.rs` | Connexion, sessions, droits par rôle, protection CSRF |
 | `src/perimetre.rs` | Filtrage par périmètre (quartier, APV) |
 | `src/familles.rs`, `src/personnes.rs` | Saisie du recensement et sacrements |
+| `src/doublons.rs` | Familles semblables, doublons possibles et fusion |
 | `src/organisations.rs` | Organisations chrétiennes et inscriptions |
 | `src/territoire.rs`, `src/utilisateurs.rs` | Administration |
 | `src/i18n.rs`, `locales/` | Traductions Fluent fr / mg |

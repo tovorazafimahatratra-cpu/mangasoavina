@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::audit::tracer;
 use crate::auth::Utilisateur;
+use crate::doublons::{FamilleSemblable, NouvelleFamille, controler_creation};
 use crate::erreur::{AppError, Resultat};
 use crate::familles::{Membre, membres_famille};
 use crate::modele::{ApvAvecQuartier, RoleFamille, Sexe};
@@ -151,6 +152,8 @@ struct PagePersonne {
     organisations: crate::organisations::OrganisationsCochees,
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
+    /// Familles déjà enregistrées qui ressemblent à celle du chef saisi.
+    semblables: Vec<FamilleSemblable>,
 }
 
 fn roles_de(etape: Etape) -> Vec<RoleFamille> {
@@ -184,6 +187,7 @@ impl Contexte<'_> {
         form: FormPersonne,
         erreurs: Vec<String>,
         doublons: Vec<Doublon>,
+        semblables: Vec<FamilleSemblable>,
     ) -> Resultat<Response> {
         let (famille_nom, deja) = match self.famille_id {
             Some(id) => {
@@ -226,6 +230,7 @@ impl Contexte<'_> {
             organisations,
             erreurs,
             doublons,
+            semblables,
         })
     }
 }
@@ -289,7 +294,7 @@ pub async fn page_chef(
         famille_id: None,
         foyer,
     }
-    .rendre(form, vec![], vec![])
+    .rendre(form, vec![], vec![], vec![])
     .await
 }
 
@@ -320,7 +325,7 @@ pub async fn page_etape(
         famille_id: Some(id),
         foyer: Foyer::default(),
     }
-    .rendre(form, vec![], vec![])
+    .rendre(form, vec![], vec![], vec![])
     .await
 }
 
@@ -371,6 +376,18 @@ async fn valider_etape(
     Ok(Ok((saisie, role, sacrements)))
 }
 
+/// Nom usuel du foyer : nom et premier prénom du chef, par exemple « RAKOTO Jean ».
+fn nom_usuel_de(chef: &Saisie) -> String {
+    match chef
+        .prenoms
+        .as_deref()
+        .and_then(|p| p.split_whitespace().next())
+    {
+        Some(p) => format!("{} {}", chef.nom, p),
+        None => chef.nom.clone(),
+    }
+}
+
 /// Étape du chef : crée la famille et son chef dans la même transaction.
 pub async fn enregistrer_chef(
     State(etat): State<AppState>,
@@ -393,20 +410,38 @@ pub async fn enregistrer_chef(
         famille_id: None,
         foyer,
     };
+    // Famille déjà enregistrée ? Contrôlé en même temps que les doublons de
+    // personnes, pour n'afficher qu'un seul avertissement.
+    let confirmer_famille = form
+        .autres
+        .get("confirmer_famille")
+        .is_some_and(|v| !v.is_empty());
+    let semblables = match valider(&form, &u.tr()) {
+        Ok(s) => {
+            let nom_usuel = nom_usuel_de(&s);
+            let telephones = [texte(&cx.foyer.telephone), s.telephone.clone()]
+                .into_iter()
+                .flatten()
+                .collect();
+            let nouvelle = NouvelleFamille {
+                apv,
+                nom_usuel: &nom_usuel,
+                chef: Some((&s.nom, s.prenoms.as_deref(), s.date_naissance)),
+                telephones,
+            };
+            controler_creation(&etat.pool, &u, &nouvelle, confirmer_famille).await?
+        }
+        Err(_) => vec![],
+    };
     let (saisie, role, sacrements) = match valider_etape(&cx, &form).await? {
         Ok(v) => v,
-        Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons).await,
+        Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons, semblables).await,
     };
-
-    // Nom usuel du foyer : nom et premier prénom du chef, par exemple « RAKOTO Jean ».
-    let prenom = saisie
-        .prenoms
-        .as_deref()
-        .and_then(|p| p.split_whitespace().next());
-    let nom_usuel = match prenom {
-        Some(p) => format!("{} {}", saisie.nom, p),
-        None => saisie.nom.clone(),
-    };
+    if !semblables.is_empty() {
+        return cx.rendre(form, vec![], vec![], semblables).await;
+    }
+    let doublon_confirme = confirmer_famille && u.peut_gerer_doublons_famille();
+    let nom_usuel = nom_usuel_de(&saisie);
     let famille_id = Uuid::now_v7();
     let mut tx = etat.pool.begin().await?;
     sqlx::query(
@@ -431,7 +466,7 @@ pub async fn enregistrer_chef(
         "creation",
         "famille",
         Some(famille_id),
-        Some(serde_json::json!({ "nom_usuel": nom_usuel, "apv_id": apv, "questionnaire": true })),
+        Some(serde_json::json!({ "nom_usuel": nom_usuel, "apv_id": apv, "questionnaire": true, "doublon_confirme": doublon_confirme })),
     )
     .await?;
     let organisations = crate::organisations::cochees(&form.autres);
@@ -467,7 +502,7 @@ pub async fn enregistrer_etape(
     };
     let (saisie, role, sacrements) = match valider_etape(&cx, &form).await? {
         Ok(v) => v,
-        Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons).await,
+        Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons, vec![]).await,
     };
     let mut tx = etat.pool.begin().await?;
     let organisations = crate::organisations::cochees(&form.autres);

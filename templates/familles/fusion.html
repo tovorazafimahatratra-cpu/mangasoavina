@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titre %}{{ ctx.tr.t("fusion-titre") }}{% endblock %}
+{% block contenu %}
+<h1>{{ ctx.tr.t("fusion-titre") }}</h1>
+<p class="meta">{{ ctx.tr.t("fusion-aide") }}</p>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<div class="paire">
+  <div class="carte">
+    <p class="meta">{{ ctx.tr.t("fusion-garder") }}</p>
+    <a class="titre" href="/familles/{{ garder.id }}">{{ garder.nom_usuel }}</a>
+    <div class="meta">{% if let Some(c) = garder.code() %}{{ c }} · {% endif %}{{ garder.apv_nom }}</div>
+    {% if let Some(t) = garder.telephone %}<div class="meta">{{ t }}</div>{% endif %}
+    <ul>{% for m in membres_garder %}<li>{{ m.nom }} {% if let Some(p) = m.prenoms %}{{ p }}{% endif %}
+      <span class="meta">· {{ ctx.tr.role_famille(m.role) }}{% if m.date_naissance.is_some() %} · {{ ctx.tr.date(m.date_naissance) }}{% endif %}</span></li>{% endfor %}</ul>
+  </div>
+  <div class="carte">
+    <p class="meta">{{ ctx.tr.t("fusion-retirer") }}</p>
+    <a class="titre" href="/familles/{{ retirer.id }}">{{ retirer.nom_usuel }}</a>
+    <div class="meta">{% if let Some(c) = retirer.code() %}{{ c }} · {% endif %}{{ retirer.apv_nom }}</div>
+    {% if let Some(t) = retirer.telephone %}<div class="meta">{{ t }}</div>{% endif %}
+    <p><a href="/familles/fusion?garder={{ retirer.id }}&amp;retirer={{ garder.id }}">{{ ctx.tr.t("fusion-inverser") }}</a></p>
+  </div>
+</div>
+
+<form class="carte" method="post" action="/familles/fusion">
+  <input type="hidden" name="garder" value="{{ garder.id }}">
+  <input type="hidden" name="retirer" value="{{ retirer.id }}">
+  <input type="hidden" name="version_garder" value="{{ garder.version }}">
+  <input type="hidden" name="version_retirer" value="{{ retirer.version }}">
+  <p class="question">{{ ctx.tr.t("fusion-membres") }}</p>
+  {% if lignes.is_empty() %}<p class="meta">{{ ctx.tr.t("famille-aucun-membre") }}</p>{% endif %}
+  <div class="defile"><table>
+  {% for l in lignes %}
+    <tr>
+      <td><strong>{{ l.membre.nom }} {% if let Some(p) = l.membre.prenoms %}{{ p }}{% endif %}</strong>
+        <div class="meta">{{ ctx.tr.role_famille(l.membre.role) }}{% if l.membre.date_naissance.is_some() %} · {{ ctx.tr.date(l.membre.date_naissance) }}{% endif %}</div></td>
+      <td>
+        <label for="m_{{ l.membre.personne_id }}" class="meta">{{ ctx.tr.t("fusion-devient") }}</label>
+        <select id="m_{{ l.membre.personne_id }}" name="m_{{ l.membre.personne_id }}">
+          <option value="nouveau">{{ ctx.tr.t("fusion-ajouter") }}</option>
+          {% for g in membres_garder %}
+          <option value="{{ g.personne_id }}" {% if l.est_meme(g.personne_id) %}selected{% endif %}>{{ ctx.tr.t("fusion-meme-personne") }} {{ g.nom }} {% if let Some(p) = g.prenoms %}{{ p }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td>
+        <label for="r_{{ l.membre.personne_id }}" class="meta">{{ ctx.tr.t("fusion-role") }}</label>
+        <select id="r_{{ l.membre.personne_id }}" name="r_{{ l.membre.personne_id }}">
+          {% for r in roles %}<option value="{{ r.code() }}" {% if l.a_role(r.code()) %}selected{% endif %}>{{ ctx.tr.role_famille(r) }}</option>{% endfor %}
+        </select>
+      </td>
+    </tr>
+  {% endfor %}
+  </table></div>
+  <p class="aide">{{ ctx.tr.t("fusion-effet") }}</p>
+  <div class="actions">
+    <button class="bouton" data-confirmer="{{ ctx.tr.t("fusion-confirmer") }}">{{ ctx.tr.t("fusion-action") }}</button>
+    <a class="bouton secondaire" href="/familles/doublons">{{ ctx.tr.t("action-annuler") }}</a>
+  </div>
+</form>
+{% endblock %}
