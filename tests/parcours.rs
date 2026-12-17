@@ -949,21 +949,49 @@ async fn inscription_aux_organisations(pool: PgPool) {
     );
     assert!(admin.get("/organisations").await.corps.contains("1 membre"));
 
-    // Retrait d'une inscription.
+    // Retrait d'une inscription : gardée dans l'historique avec sa date de fin.
     let r = resp
         .post(
             &format!("/personnes/{p}/organisations/{antily}/retirer"),
-            &[],
+            &[("fin", "2024-06-30")],
         )
         .await;
     assert_eq!(r.statut, StatusCode::SEE_OTHER);
-    let n: i64 =
+    let (en_cours, total): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE fin IS NULL), count(*) FROM adhesion_organisation WHERE personne_id = $1",
+    )
+    .bind(p)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((en_cours, total), (1, 2));
+    let r = resp.get(&format!("/personnes/{p}")).await;
+    assert!(
+        r.corps.contains("mpikambana taloha, niala ny 30/06/2024"),
+        "{}",
+        r.corps
+    );
+    assert!(admin.get("/organisations").await.corps.contains("1 membre"));
+    // Réinscription plus tard : nouvelle inscription, l'ancienne reste.
+    let r = resp
+        .post(
+            &format!("/personnes/{p}/organisations"),
+            &[("organisation_id", &antily.to_string())],
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let total: i64 =
         sqlx::query_scalar("SELECT count(*) FROM adhesion_organisation WHERE personne_id = $1")
             .bind(p)
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(n, 1);
+    assert_eq!(total, 3);
+    resp.post(
+        &format!("/personnes/{p}/organisations/{antily}/retirer"),
+        &[],
+    )
+    .await;
 
     // Nouvelle organisation et catégorie par l'administrateur, en majuscules.
     let cat: Uuid =
@@ -1649,4 +1677,83 @@ async fn entrees_et_sorties_de_l_annee(pool: PgPool) {
         ["0", "0", "1"]
     );
     assert!(corps.contains("La paroisse gagne des membres"));
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn verification_annuelle_et_enregistrement_automatique(pool: PgPool) {
+    use chrono::{Datelike, NaiveDate};
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+    let f1 = c.creer_famille("RAKOTO", t.apv1).await;
+    let f2 = c.creer_famille("RABE", t.apv1).await;
+    for (f, nom) in [(f1, "RAKOTO"), (f2, "RABE")] {
+        let r = c
+            .post(
+                &format!("/familles/{f}/membres"),
+                &[("role", "chef"), ("nom", nom), ("sexe", "M")],
+            )
+            .await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    }
+    // Vérifiée l'an dernier : à revoir cette année.
+    sqlx::query("UPDATE famille SET verifiee_le = current_date - interval '1 year' WHERE id = $1")
+        .bind(f1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    c.post(&format!("/familles/{f2}/verifier"), &[]).await;
+    let r = c.get("/familles?a_verifier=1").await;
+    assert!(r.corps.contains(&f1.to_string()) && !r.corps.contains(&f2.to_string()));
+    let r = c.get("/familles").await;
+    assert!(r.corps.contains(&f1.to_string()) && r.corps.contains(&f2.to_string()));
+    let r = c.get("/").await;
+    assert!(r.corps.contains("a_verifier=1"));
+
+    // Enregistrement automatique : désactivé par défaut.
+    let annee = chrono::Utc::now().date_naive().year();
+    let reveillon = NaiveDate::from_ymd_opt(annee, 12, 31).unwrap();
+    let auto = |jour| {
+        let pool = pool.clone();
+        async move {
+            mangasoavina::statistiques::bilan_auto_si_besoin(&pool, jour)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(auto(reveillon).await, None);
+    let r = c.post("/statistiques/bilan-auto", &[("actif", "1")]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    assert!(
+        c.get("/statistiques/bilan")
+            .await
+            .corps
+            .contains(r#"name="actif" value="1" checked"#)
+    );
+    // Pas en cours d'année ; le 31 décembre une seule fois.
+    assert_eq!(
+        auto(NaiveDate::from_ymd_opt(annee, 6, 15).unwrap()).await,
+        None
+    );
+    assert_eq!(auto(reveillon).await, Some(annee));
+    assert_eq!(auto(reveillon).await, None);
+    let familles: i32 = sqlx::query_scalar(
+        "SELECT valeur FROM bilan_annuel WHERE annee = $1 AND indicateur = 'familles'",
+    )
+    .bind(annee)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(familles, 2);
+    // Serveur arrêté le 31 : rattrapage en janvier pour l'année écoulée.
+    let janvier = NaiveDate::from_ymd_opt(annee + 1, 1, 3).unwrap();
+    assert_eq!(auto(janvier).await, None, "année déjà enregistrée");
+    let janvier_suivant = NaiveDate::from_ymd_opt(annee + 2, 1, 3).unwrap();
+    assert_eq!(auto(janvier_suivant).await, Some(annee + 1));
+    // Option désactivée.
+    c.post("/statistiques/bilan-auto", &[]).await;
+    assert_eq!(
+        auto(NaiveDate::from_ymd_opt(annee + 2, 12, 31).unwrap()).await,
+        None
+    );
 }

@@ -45,7 +45,7 @@ pub async fn referentiel(pool: &sqlx::PgPool) -> Resultat<Vec<Categorie>> {
         "SELECT o.id, o.categorie_id, o.nom, o.active,
                 (SELECT count(*) FROM adhesion_organisation ad
                    JOIN personne p ON p.id = ad.personne_id AND p.statut = 'actif'
-                  WHERE ad.organisation_id = o.id) AS membres
+                  WHERE ad.organisation_id = o.id AND ad.fin IS NULL) AS membres
          FROM organisation o ORDER BY o.nom",
     )
     .fetch_all(pool)
@@ -281,16 +281,19 @@ pub struct Adhesion {
     pub categorie: String,
     pub organisation: String,
     pub depuis: Option<NaiveDate>,
+    /// Date de sortie ; absente si la personne est toujours membre.
+    pub fin: Option<NaiveDate>,
 }
 
+/// Inscriptions en cours puis anciennes inscriptions.
 pub async fn adhesions(pool: &sqlx::PgPool, personne_id: Uuid) -> Resultat<Vec<Adhesion>> {
     Ok(sqlx::query_as::<_, Adhesion>(
-        "SELECT o.id AS organisation_id, c.nom AS categorie, o.nom AS organisation, ad.depuis
+        "SELECT o.id AS organisation_id, c.nom AS categorie, o.nom AS organisation, ad.depuis, ad.fin
          FROM adhesion_organisation ad
          JOIN organisation o ON o.id = ad.organisation_id
          JOIN categorie_organisation c ON c.id = o.categorie_id
          WHERE ad.personne_id = $1
-         ORDER BY c.ordre, c.nom, o.nom",
+         ORDER BY ad.fin IS NOT NULL, c.ordre, c.nom, o.nom, ad.fin DESC",
     )
     .bind(personne_id)
     .fetch_all(pool)
@@ -301,7 +304,7 @@ pub async fn adhesions(pool: &sqlx::PgPool, personne_id: Uuid) -> Resultat<Vec<A
 /// par catégorie (les catégories vides sont retirées).
 pub async fn proposees(pool: &sqlx::PgPool, personne_id: Uuid) -> Resultat<Vec<Categorie>> {
     let deja: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT organisation_id FROM adhesion_organisation WHERE personne_id = $1",
+        "SELECT organisation_id FROM adhesion_organisation WHERE personne_id = $1 AND fin IS NULL",
     )
     .bind(personne_id)
     .fetch_all(pool)
@@ -339,7 +342,7 @@ pub async fn inscrire(
     let n = sqlx::query(
         "INSERT INTO adhesion_organisation (personne_id, organisation_id, depuis)
          SELECT $1, o.id, $3 FROM organisation o WHERE o.id = $2 AND o.active
-         ON CONFLICT (personne_id, organisation_id) DO NOTHING",
+         ON CONFLICT (personne_id, organisation_id) WHERE fin IS NULL DO NOTHING",
     )
     .bind(id)
     .bind(organisation_id)
@@ -365,19 +368,36 @@ pub async fn inscrire(
     Ok(Redirect::to(&format!("/personnes/{id}")).into_response())
 }
 
+#[derive(Deserialize)]
+pub struct FormRetrait {
+    #[serde(default)]
+    fin: String,
+}
+
+/// Sortie d'une organisation : l'inscription est gardée avec sa date de fin
+/// (aujourd'hui par défaut).
 pub async fn retirer(
     State(etat): State<AppState>,
     u: Utilisateur,
     Path((id, organisation_id)): Path<(Uuid, Uuid)>,
+    Form(f): Form<FormRetrait>,
 ) -> Resultat<Response> {
     u.exiger(u.peut_ecrire_recensement())?;
     verifier_personne(&etat.pool, &u, id).await?;
+    let fin = date(&f.fin)
+        .map_err(|_| AppError::Invalide("date".into()))?
+        .unwrap_or_else(aujourd_hui);
+    if fin > aujourd_hui() {
+        return Err(AppError::Invalide("date future".into()));
+    }
     let mut tx = etat.pool.begin().await?;
     let n = sqlx::query(
-        "DELETE FROM adhesion_organisation WHERE personne_id = $1 AND organisation_id = $2",
+        "UPDATE adhesion_organisation SET fin = greatest($3, depuis)
+         WHERE personne_id = $1 AND organisation_id = $2 AND fin IS NULL",
     )
     .bind(id)
     .bind(organisation_id)
+    .bind(fin)
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -390,7 +410,7 @@ pub async fn retirer(
         "retrait_organisation",
         "personne",
         Some(id),
-        Some(serde_json::json!({ "organisation_id": organisation_id })),
+        Some(serde_json::json!({ "organisation_id": organisation_id, "fin": fin })),
     )
     .await?;
     tx.commit().await?;

@@ -173,6 +173,10 @@ pub fn app(etat: AppState) -> Router {
             "/statistiques/bilan",
             get(statistiques::page_bilan).post(statistiques::enregistrer_bilan),
         )
+        .route(
+            "/statistiques/bilan-auto",
+            post(statistiques::changer_bilan_auto),
+        )
         // Administration
         .route(
             "/organisations",

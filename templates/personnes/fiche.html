@@ -75,9 +75,11 @@
 <ul class="liste organisations">
 {% for a in adhesions %}
   <li class="en-ligne"><span><span class="titre">{{ a.organisation }}</span> <span class="pastille">{{ a.categorie }}</span>
-    {% if a.depuis.is_some() %}<br><span class="meta">{{ ctx.tr.t("champ-inscrit-depuis") }} {{ ctx.tr.date(a.depuis) }}</span>{% endif %}</span>
-    {% if ctx.peut_ecrire_recensement() %}
-    <form method="post" action="/personnes/{{ personne.id }}/organisations/{{ a.organisation_id }}/retirer">
+    {% if a.depuis.is_some() %}<br><span class="meta">{{ ctx.tr.t("champ-inscrit-depuis") }} {{ ctx.tr.date(a.depuis) }}</span>{% endif %}
+    {% if a.fin.is_some() %}<br><span class="pastille">{{ ctx.tr.t("organisation-ancien-membre") }} {{ ctx.tr.date(a.fin) }}</span>{% endif %}</span>
+    {% if ctx.peut_ecrire_recensement() && a.fin.is_none() %}
+    <form method="post" action="/personnes/{{ personne.id }}/organisations/{{ a.organisation_id }}/retirer" class="en-ligne">
+      <input type="date" name="fin" value="{{ aujourd_hui }}" max="{{ aujourd_hui }}" aria-label="{{ ctx.tr.t("champ-date-sortie") }}">
       <button class="lien-bouton" data-confirmer="{{ ctx.tr.t("organisation-retirer-confirmer") }}">{{ ctx.tr.t("action-retirer") }}</button></form>
     {% endif %}
   </li>

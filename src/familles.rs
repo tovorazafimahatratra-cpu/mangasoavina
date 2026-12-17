@@ -28,6 +28,15 @@ pub struct Filtre {
     pub q: String,
     #[serde(default)]
     pub apv: String,
+    /// `1` : seulement les familles pas encore vérifiées cette année.
+    #[serde(default)]
+    pub a_verifier: String,
+}
+
+impl Filtre {
+    pub fn a_verifier(&self) -> bool {
+        !self.a_verifier.trim().is_empty()
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -109,6 +118,7 @@ pub async fn liste(
                             WHERE af.famille_id = f.id AND af.fin IS NULL
                               AND f_unaccent(lower(p.nom || ' ' || coalesce(p.prenoms, '')))
                                   LIKE f_unaccent(lower($4))))
+           AND (NOT $8 OR f.verifiee_le IS NULL OR f.verifiee_le < date_trunc('year', current_date))
          ORDER BY f.nom_usuel, f.id
          LIMIT $5",
     )
@@ -119,6 +129,7 @@ pub async fn liste(
     .bind(LIMITE_LISTE + 1)
     .bind(code.map(|c| c.0))
     .bind(code.map(|c| c.1))
+    .bind(filtre.a_verifier())
     .fetch_all(&etat.pool)
     .await?;
     let mut familles = familles;
@@ -238,7 +249,7 @@ pub async fn membres_famille(pool: &sqlx::PgPool, id: Uuid) -> Resultat<Vec<Memb
                 coalesce(array_agg(s.libelle_fr ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_fr,
                 coalesce(array_agg(s.libelle_mg ORDER BY s.ordre) FILTER (WHERE s.code IS NOT NULL), '{}') AS sacrements_mg,
                 array(SELECT o.nom FROM adhesion_organisation ad JOIN organisation o ON o.id = ad.organisation_id
-                      WHERE ad.personne_id = p.id ORDER BY o.nom) AS organisations
+                      WHERE ad.personne_id = p.id AND ad.fin IS NULL ORDER BY o.nom) AS organisations
          FROM appartenance_famille af
          JOIN personne p ON p.id = af.personne_id
          LEFT JOIN sacrement_recu sr ON sr.personne_id = p.id
