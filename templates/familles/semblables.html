@@ -4,7 +4,7 @@
   <ul>
   {% for s in semblables %}
     <li>{% if s.visible %}<a href="/familles/{{ s.id }}" target="_blank">{{ s.nom_usuel }}</a>{% else %}<strong>{{ s.nom_usuel }}</strong>{% endif %}
-      {% if let Some(c) = s.code() %} · {{ c }}{% endif %} · {{ s.apv_nom }}
+      {% if ctx.peut_voir_carte_famille() %}{% if let Some(c) = s.code() %} · {{ c }}{% endif %}{% endif %} · {{ s.apv_nom }}
       {% if let Some(c) = s.chef %} · {{ ctx.tr.t("famille-semblable-chef") }} {{ c }}{% endif %}
       · {{ ctx.tr.t1("famille-membres-compte", "n", s.membres) }}
       <br><span class="meta">{{ s.raisons(ctx.tr) }}</span></li>
