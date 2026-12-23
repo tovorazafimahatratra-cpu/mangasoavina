@@ -6,7 +6,7 @@
   {% for f in familles %}
   <li><a href="/familles/{{ f.id }}">
     <span class="titre">{{ f.nom_usuel }}</span>
-    {% if let Some(c) = f.code() %}<span class="pastille">{{ c }}</span>{% endif %}
+    {% if ctx.peut_voir_carte_famille() %}{% if let Some(c) = f.code() %}<span class="pastille">{{ c }}</span>{% endif %}{% endif %}
     {% if f.verifiee_le.is_some() %}<span class="pastille ok">{{ ctx.tr.t("famille-verifiee") }}</span>{% endif %}
     <br><span class="meta">
       {% if let Some(c) = f.chef %}{{ c }} · {% endif %}{{ ctx.tr.t1("famille-membres-compte", "n", f.membres) }}

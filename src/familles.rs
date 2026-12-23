@@ -299,7 +299,11 @@ pub async fn fiche(
     }
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
-    let qr = crate::identification::qr_famille(&etat, &entetes, &famille)?;
+    let qr = if u.peut_voir_carte_famille() {
+        crate::identification::qr_famille(&etat, &entetes, &famille)?
+    } else {
+        None
+    };
     let tous = membres_famille(&etat.pool, id).await?;
     let (membres, anciens): (Vec<_>, Vec<_>) = tous.into_iter().partition(|m| m.fin.is_none());
     let historique = sqlx::query_as::<_, HistoriqueApv>(

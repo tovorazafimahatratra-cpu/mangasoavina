@@ -138,6 +138,7 @@ pub async fn carte(
     entetes: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Resultat<Response> {
+    u.exiger(u.peut_voir_carte_famille())?;
     verifier_famille(&etat.pool, &u, id).await?;
     let famille = charger_famille(&etat, id).await?;
     let qr = qr_famille(&etat, &entetes, &famille)?;
