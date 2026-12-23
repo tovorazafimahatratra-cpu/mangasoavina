@@ -15,6 +15,7 @@ use crate::AppState;
 use crate::audit::tracer;
 use crate::auth::Utilisateur;
 use crate::erreur::{AppError, Resultat};
+use crate::familles::{erreur_role_pris, role_disponible, roles_libres, roles_occupes};
 use crate::modele::{Personne, RoleFamille, Sexe, StatutPersonne};
 use crate::perimetre::{verifier_famille, verifier_personne};
 use crate::web::{Ctx, aujourd_hui, date, html, texte, uuid, valeur_date};
@@ -373,7 +374,7 @@ struct PageNouveauMembre {
     form: FormPersonne,
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
-    roles: &'static [RoleFamille],
+    roles: Vec<RoleFamille>,
     sacrements: Vec<SacrementCoche>,
     organisations: crate::organisations::OrganisationsCochees,
 }
@@ -392,13 +393,26 @@ async fn nom_famille(etat: &AppState, id: Uuid) -> Resultat<String> {
 
 /// Rôle proposé par défaut : chef pour une famille vide, enfant sinon.
 async fn role_par_defaut(etat: &AppState, famille_id: Uuid) -> Resultat<&'static str> {
-    let a_un_chef: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM appartenance_famille WHERE famille_id = $1 AND fin IS NULL AND role = 'chef')",
-    )
-    .bind(famille_id)
-    .fetch_one(&etat.pool)
-    .await?;
-    Ok(if a_un_chef { "enfant" } else { "chef" })
+    let occupes = roles_occupes(&etat.pool, famille_id, None).await?;
+    Ok(if occupes.contains(&RoleFamille::Chef) {
+        "enfant"
+    } else {
+        "chef"
+    })
+}
+
+/// Formulaire vide d'un nouveau membre : nom de la famille et rôle proposé.
+async fn form_nouveau_membre(etat: &AppState, famille_id: Uuid) -> Resultat<FormPersonne> {
+    Ok(FormPersonne {
+        nom: nom_famille(etat, famille_id)
+            .await?
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_uppercase(),
+        role: role_par_defaut(etat, famille_id).await?.into(),
+        ..Default::default()
+    })
 }
 
 pub async fn nouveau_membre(
@@ -408,39 +422,23 @@ pub async fn nouveau_membre(
 ) -> Resultat<Response> {
     u.exiger(u.peut_ecrire_recensement())?;
     verifier_famille(&etat.pool, &u, famille_id).await?;
-    let famille_nom = nom_famille(&etat, famille_id).await?;
-    let form = FormPersonne {
-        nom: famille_nom
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_uppercase(),
-        role: role_par_defaut(&etat, famille_id).await?.into(),
-        ..Default::default()
-    };
-    let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
-    let organisations = crate::organisations::a_cocher(&etat.pool, &form.autres).await?;
-    html(PageNouveauMembre {
-        ctx: Ctx::new(&u, "familles"),
-        famille_id,
-        famille_nom,
-        form,
-        erreurs: vec![],
-        doublons: vec![],
-        roles: RoleFamille::TOUS,
-        sacrements,
-        organisations,
-    })
+    let form = form_nouveau_membre(&etat, famille_id).await?;
+    refaire_membre(&etat, &u, famille_id, form, vec![], vec![]).await
 }
 
 async fn refaire_membre(
     etat: &AppState,
     u: &Utilisateur,
     famille_id: Uuid,
-    form: FormPersonne,
+    mut form: FormPersonne,
     erreurs: Vec<String>,
     doublons: Vec<Doublon>,
 ) -> Resultat<Response> {
+    let roles = roles_libres(&roles_occupes(&etat.pool, famille_id, None).await?);
+    // Rôle saisi mais déjà tenu : il n'est plus dans la liste.
+    if role_famille(&form.role).is_some_and(|r| !roles.contains(&r)) {
+        form.role = role_par_defaut(etat, famille_id).await?.into();
+    }
     let sacrements = sacrements_a_cocher(&etat.pool, SACREMENTS_MEMBRE, &form).await?;
     let organisations = crate::organisations::a_cocher(&etat.pool, &form.autres).await?;
     html(PageNouveauMembre {
@@ -450,7 +448,7 @@ async fn refaire_membre(
         form,
         erreurs,
         doublons,
-        roles: RoleFamille::TOUS,
+        roles,
         sacrements,
         organisations,
     })
@@ -472,8 +470,16 @@ pub async fn ajouter_membre(
     let sacrements = sacrements_coches(&liste, &tr)
         .map_err(|e| erreurs.extend(e))
         .ok();
-    if role.is_none() {
-        erreurs.push(tr.t("erreur-role-requis"));
+    match role {
+        None => erreurs.push(tr.t("erreur-role-requis")),
+        Some(r) => {
+            if roles_occupes(&etat.pool, famille_id, None)
+                .await?
+                .contains(&r)
+            {
+                erreurs.push(erreur_role_pris(&tr, r));
+            }
+        }
     }
     let (Some(saisie), Some(sacrements), Some(role), true) =
         (saisie, sacrements, role, erreurs.is_empty())
@@ -494,6 +500,11 @@ pub async fn ajouter_membre(
     }
 
     let mut tx = etat.pool.begin().await?;
+    if !role_disponible(&mut tx, famille_id, role, None).await? {
+        drop(tx);
+        let erreurs = vec![erreur_role_pris(&tr, role)];
+        return refaire_membre(&etat, &u, famille_id, form, erreurs, vec![]).await;
+    }
     let organisations = crate::organisations::cochees(&form.autres);
     inserer_personne(
         &mut tx,
@@ -532,7 +543,7 @@ struct FragmentCandidats {
     ctx: Ctx,
     famille_id: Uuid,
     candidats: Vec<Candidat>,
-    roles: &'static [RoleFamille],
+    roles: Vec<RoleFamille>,
 }
 
 /// Recherche (htmx) de personnes du périmètre à rattacher à cette famille,
@@ -570,7 +581,7 @@ pub async fn chercher_existant(
         ctx: Ctx::new(&u, "familles"),
         famille_id,
         candidats,
-        roles: RoleFamille::TOUS,
+        roles: roles_libres(&roles_occupes(&etat.pool, famille_id, None).await?),
     })
 }
 
@@ -593,6 +604,12 @@ pub async fn rattacher_existant(
     let role = role_famille(&f.role).ok_or_else(|| AppError::Invalide("rôle".into()))?;
 
     let mut tx = etat.pool.begin().await?;
+    if !role_disponible(&mut tx, famille_id, role, Some(personne_id)).await? {
+        drop(tx);
+        let form = form_nouveau_membre(&etat, famille_id).await?;
+        let erreurs = vec![erreur_role_pris(&u.tr(), role)];
+        return refaire_membre(&etat, &u, famille_id, form, erreurs, vec![]).await;
+    }
     let ancienne: Option<Uuid> = sqlx::query_scalar(
         "UPDATE appartenance_famille SET fin = current_date
          WHERE personne_id = $1 AND fin IS NULL RETURNING famille_id",
@@ -668,6 +685,7 @@ struct PageFiche {
     organisations_proposees: Vec<crate::organisations::Categorie>,
     statuts: &'static [StatutPersonne],
     aujourd_hui: String,
+    erreurs: Vec<String>,
 }
 
 async fn charger_personne(etat: &AppState, id: Uuid) -> Resultat<Personne> {
@@ -689,7 +707,16 @@ pub async fn fiche(
     Path(id): Path<Uuid>,
 ) -> Resultat<Response> {
     verifier_personne(&etat.pool, &u, id).await?;
-    let personne = charger_personne(&etat, id).await?;
+    rendre_fiche(&etat, &u, id, vec![]).await
+}
+
+async fn rendre_fiche(
+    etat: &AppState,
+    u: &Utilisateur,
+    id: Uuid,
+    erreurs: Vec<String>,
+) -> Resultat<Response> {
+    let personne = charger_personne(etat, id).await?;
     let appartenances = sqlx::query_as::<_, Appartenance>(
         "SELECT af.famille_id, f.nom_usuel AS famille_nom, af.role, af.debut, af.fin
          FROM appartenance_famille af JOIN famille f ON f.id = af.famille_id
@@ -726,7 +753,7 @@ pub async fn fiche(
     )
     .await?;
     html(PageFiche {
-        ctx: Ctx::new(&u, "familles"),
+        ctx: Ctx::new(u, "familles"),
         personne,
         appartenances,
         famille_courante,
@@ -736,6 +763,7 @@ pub async fn fiche(
         organisations_proposees: crate::organisations::proposees(&etat.pool, id).await?,
         statuts: StatutPersonne::TOUS,
         aujourd_hui: valeur_date(&Some(aujourd_hui())),
+        erreurs,
     })
 }
 
@@ -871,6 +899,25 @@ pub async fn changer_statut(
         _ => (None, None),
     };
     let mut tx = etat.pool.begin().await?;
+    // Retour d'une personne décédée ou partie : son rôle de chef ou de
+    // conjoint a pu être repris entre-temps.
+    let actuelle: Option<(StatutPersonne, Uuid, RoleFamille)> = sqlx::query_as(
+        "SELECT p.statut, af.famille_id, af.role
+           FROM personne p JOIN appartenance_famille af ON af.personne_id = p.id AND af.fin IS NULL
+          WHERE p.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some((avant, famille_id, role)) = actuelle
+        && statut.occupe_son_role()
+        && !avant.occupe_son_role()
+        && !role_disponible(&mut tx, famille_id, role, Some(id)).await?
+    {
+        drop(tx);
+        let erreurs = vec![erreur_role_pris(&u.tr(), role)];
+        return rendre_fiche(&etat, &u, id, erreurs).await;
+    }
     sqlx::query(
         "UPDATE personne SET statut = $2, date_deces = $3, date_depart = $4,
                 modifie_le = now(), version = version + 1

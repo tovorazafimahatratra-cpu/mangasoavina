@@ -22,6 +22,7 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   enregistrée dès son étape validée ; les sacrements saisis sont marqués « déclarés » jusqu'à
   vérification dans le registre.
 - **Recensement** : création de famille, ajout des membres (rôle, sexe, date de naissance…),
+  un seul chef et un seul conjoint par famille (un décès ou un départ libère le rôle),
   détection des doublons (nom sans accents + date de naissance), rattachement d'une personne déjà
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
   historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste

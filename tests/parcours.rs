@@ -1242,12 +1242,18 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
     let r = admin.get("/familles?q=APV%20201-002").await;
     assert!(r.corps.contains("RABE") && !r.corps.contains("RAKOTO"));
 
-    // Changement d'APV : nouveau numéro, l'ancienne carte mène toujours à la fiche.
-    let demain = (mangasoavina::web::aujourd_hui() + chrono::Days::new(1)).to_string();
+    // Changement d'APV le lendemain de l'enregistrement : nouveau numéro,
+    // l'ancienne carte mène toujours à la fiche.
+    sqlx::query("UPDATE famille_apv SET debut = debut - 1 WHERE famille_id = $1")
+        .bind(f2)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let aujourd_hui = mangasoavina::web::aujourd_hui().to_string();
     let r = admin
         .post(
             &format!("/familles/{f2}/demenager"),
-            &[("apv_id", &t.apv2.to_string()), ("date", &demain)],
+            &[("apv_id", &t.apv2.to_string()), ("date", &aujourd_hui)],
         )
         .await;
     assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
@@ -1273,7 +1279,6 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
             .contains("APV 201-003")
     );
     // Correction de l'APV le jour même : numéro pris dans le nouvel APV.
-    let aujourd_hui = mangasoavina::web::aujourd_hui().to_string();
     let r = admin
         .post(
             &format!("/familles/{f4}/demenager"),
@@ -2208,4 +2213,202 @@ async fn paire_declaree_distincte(pool: PgPool) {
     let r = c.get("/familles/doublons").await;
     assert!(!r.corps.contains(&f1.to_string()));
     assert!(r.corps.contains("Aucun doublon possible"));
+}
+
+/// Nombre de membres actuels de la famille ayant ce rôle, décédés compris.
+async fn nombre_role(pool: &PgPool, famille: Uuid, role: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM appartenance_famille
+          WHERE famille_id = $1 AND fin IS NULL AND role::text = $2",
+    )
+    .bind(famille)
+    .bind(role)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn personne_nommee(pool: &PgPool, nom: &str) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM personne WHERE nom = $1")
+        .bind(nom)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+const OPTION_CHEF: &str = r#"<option value="chef""#;
+const OPTION_CONJOINT: &str = r#"<option value="conjoint""#;
+const DEJA_CHEF: &str = "Cette famille a déjà un chef de famille.";
+const DEJA_CONJOINT: &str = "Cette famille a déjà un conjoint.";
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn un_seul_chef_et_un_seul_conjoint(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+    let f = c.creer_famille("RAKOTO", t.apv1).await;
+    let membres = format!("/familles/{f}/membres");
+    let nouveau = format!("{membres}/nouveau");
+    let membre = |role: &'static str, nom: &'static str, sexe: &'static str| {
+        [("role", role), ("nom", nom), ("sexe", sexe)]
+    };
+
+    // Le rôle disparaît de la liste dès qu'il est pris.
+    let r = c.get(&nouveau).await;
+    assert!(r.corps.contains(OPTION_CHEF) && r.corps.contains(OPTION_CONJOINT));
+    let r = c.post(&membres, &membre("chef", "RAKOTO", "M")).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let r = c.get(&nouveau).await;
+    assert!(!r.corps.contains(OPTION_CHEF) && r.corps.contains(OPTION_CONJOINT));
+    let r = c.post(&membres, &membre("conjoint", "RASOA", "F")).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let r = c.get(&nouveau).await;
+    assert!(!r.corps.contains(OPTION_CHEF) && !r.corps.contains(OPTION_CONJOINT));
+
+    // L'enregistrement est refusé même si la page était déjà ouverte.
+    let r = c.post(&membres, &membre("chef", "RABE", "M")).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(DEJA_CHEF));
+    assert!(r.corps.contains(r#"value="enfant" selected"#));
+    let r = c.post(&membres, &membre("conjoint", "RAVAO", "F")).await;
+    assert!(r.corps.contains(DEJA_CONJOINT));
+    let r = c
+        .post(
+            &format!("/recensement/{f}/conjoint"),
+            &membre("conjoint", "RAVAO", "F"),
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(DEJA_CONJOINT));
+
+    // Rattachement d'une personne d'une autre famille.
+    let g = c.creer_famille("RANDRIA", t.apv1).await;
+    let r = c
+        .post(
+            &format!("/familles/{g}/membres"),
+            &membre("chef", "RANDRIA", "M"),
+        )
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let randria = personne_nommee(&pool, "RANDRIA").await.to_string();
+    let r = c.get(&format!("{membres}/existant?q=randria")).await;
+    assert!(r.corps.contains(&randria));
+    assert!(!r.corps.contains(OPTION_CHEF) && !r.corps.contains(OPTION_CONJOINT));
+    let existant = format!("{membres}/existant");
+    let r = c
+        .post(&existant, &[("personne_id", &randria), ("role", "chef")])
+        .await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(DEJA_CHEF));
+    assert_eq!(nombre_role(&pool, g, "chef").await, 1);
+    assert_eq!(nombre_role(&pool, f, "chef").await, 1);
+    assert_eq!(nombre_role(&pool, f, "conjoint").await, 1);
+
+    // Un décès libère le rôle ; le défunt ne peut plus redevenir actif
+    // comme chef une fois le rôle repris.
+    let statut = format!(
+        "/personnes/{}/statut",
+        personne_nommee(&pool, "RAKOTO").await
+    );
+    let r = c.post(&statut, &[("statut", "decede")]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let r = c.post(&statut, &[("statut", "actif")]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let r = c.post(&statut, &[("statut", "decede")]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    assert!(c.get(&nouveau).await.corps.contains(OPTION_CHEF));
+    let r = c
+        .post(&existant, &[("personne_id", &randria), ("role", "chef")])
+        .await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    let r = c.post(&statut, &[("statut", "actif")]).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(DEJA_CHEF));
+    let reste: String =
+        sqlx::query_scalar("SELECT statut::text FROM personne WHERE nom = 'RAKOTO'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reste, "decede");
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn saisies_simultanees_d_un_chef(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut a = Client::new(&pool);
+    a.connexion("admin").await;
+    let mut b = Client::new(&pool);
+    b.connexion("admin").await;
+    let f = a.creer_famille("RAKOTO", t.apv1).await;
+    let membres = format!("/familles/{f}/membres");
+    let (ra, rb) = tokio::join!(
+        a.post(&membres, &[("role", "chef"), ("nom", "UN"), ("sexe", "M")]),
+        b.post(
+            &membres,
+            &[("role", "chef"), ("nom", "DEUX"), ("sexe", "M")]
+        ),
+    );
+    assert_ne!(ra.statut, rb.statut);
+    assert_eq!(nombre_role(&pool, f, "chef").await, 1);
+}
+
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn fusion_sans_second_chef(pool: PgPool) {
+    let t = preparer(&pool).await;
+    let mut c = Client::new(&pool);
+    c.connexion("admin").await;
+    let f1 = c.creer_famille("RAKOTO", t.apv1).await;
+    let f2 = c.creer_famille("ANDRIA", t.apv1).await;
+    for (f, nom) in [(f1, "RAKOTO"), (f2, "ANDRIA")] {
+        let r = c
+            .post(
+                &format!("/familles/{f}/membres"),
+                &[("role", "chef"), ("nom", nom), ("sexe", "M")],
+            )
+            .await;
+        assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    }
+    let r = c
+        .get(&format!("/familles/fusion?garder={f1}&retirer={f2}"))
+        .await;
+    assert!(!r.corps.contains(OPTION_CHEF));
+    assert!(r.corps.contains(r#"value="autre_parent" selected"#));
+
+    let p = personne_nommee(&pool, "ANDRIA").await;
+    let version = |f: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>("SELECT version FROM famille WHERE id = $1")
+                .bind(f)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .to_string()
+        }
+    };
+    let (g, rt, vg, vr) = (
+        f1.to_string(),
+        f2.to_string(),
+        version(f1).await,
+        version(f2).await,
+    );
+    let (m, r_) = (format!("m_{p}"), format!("r_{p}"));
+    let mut champs: Vec<(&str, &str)> = vec![
+        ("garder", &g),
+        ("retirer", &rt),
+        ("version_garder", &vg),
+        ("version_retirer", &vr),
+        (&m, "nouveau"),
+        (&r_, "chef"),
+    ];
+    let r = c.post("/familles/fusion", &champs).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(DEJA_CHEF));
+    assert_eq!(nombre_role(&pool, f2, "chef").await, 1);
+
+    champs[5].1 = "autre_parent";
+    let r = c.post("/familles/fusion", &champs).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER, "{}", r.corps);
+    assert_eq!(nombre_role(&pool, f1, "chef").await, 1);
+    assert_eq!(nombre_role(&pool, f1, "autre_parent").await, 1);
 }
