@@ -116,6 +116,12 @@ impl Utilisateur {
         )
     }
 
+    /// Marquer une famille « vérifiée » : le responsable d'APV fait la saisie,
+    /// mais la vérification revient à un autre profil.
+    pub fn peut_verifier_famille(&self) -> bool {
+        self.peut_ecrire_recensement() && self.role != RoleUtilisateur::RespApv
+    }
+
     /// Saisie des sacrements reçus (registres sacramentels).
     pub fn peut_ecrire_sacrements(&self) -> bool {
         matches!(

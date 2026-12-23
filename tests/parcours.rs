@@ -2420,3 +2420,67 @@ async fn fusion_sans_second_chef(pool: PgPool) {
     assert_eq!(nombre_role(&pool, f1, "chef").await, 1);
     assert_eq!(nombre_role(&pool, f1, "autre_parent").await, 1);
 }
+
+/// Le responsable d'APV saisit et termine le questionnaire, mais ne peut pas
+/// marquer une famille « vérifiée » ; le responsable de quartier le peut.
+#[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
+async fn responsable_d_apv_ne_verifie_pas(pool: PgPool) {
+    let t = preparer(&pool).await;
+    sqlx::query(
+        "INSERT INTO utilisateur (id, identifiant, nom_complet, mot_de_passe_hash, role, apv_id, langue)
+         VALUES ($1, 'respapv', 'Responsable APV', $2, 'resp_apv', $3, 'fr')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(mangasoavina::auth::hacher_mot_de_passe(MDP).unwrap())
+    .bind(t.apv1)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut apv = Client::new(&pool);
+    apv.connexion("respapv").await;
+    let f = apv.creer_famille("RAKOTO", t.apv1).await;
+    let (fiche, fin, verifier) = (
+        format!("/familles/{f}"),
+        format!("/recensement/{f}/fin"),
+        format!("/familles/{f}/verifier"),
+    );
+
+    // Ni la fiche ni la fin du questionnaire ne proposent la vérification.
+    let r = apv.get(&fiche).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(r.corps.contains(&format!("{fiche}/modifier")));
+    assert!(!r.corps.contains(&verifier));
+    let r = apv.get(&fin).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(!r.corps.contains(&verifier));
+    assert!(r.corps.contains("la famille reste « Non vérifiée »"));
+
+    // L'envoi direct est refusé et ne change rien.
+    let r = apv.post(&verifier, &[]).await;
+    assert_eq!(r.statut, StatusCode::FORBIDDEN);
+    let verifiee = "SELECT verifiee_le IS NOT NULL FROM famille WHERE id = $1";
+    let v: bool = sqlx::query_scalar(verifiee)
+        .bind(f)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!v);
+
+    // Le responsable de quartier garde ce droit.
+    let mut quartier = Client::new(&pool);
+    quartier.connexion("resp1").await;
+    assert!(quartier.get(&fiche).await.corps.contains(&verifier));
+    assert!(quartier.get(&fin).await.corps.contains(&verifier));
+    let r = quartier.post(&verifier, &[]).await;
+    assert_eq!(r.statut, StatusCode::SEE_OTHER);
+    let v: bool = sqlx::query_scalar(verifiee)
+        .bind(f)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(v);
+
+    // Une famille déjà vérifiée le reste, sans texte contraire.
+    let r = apv.get(&fin).await;
+    assert!(!r.corps.contains("Non vérifiée"));
+}

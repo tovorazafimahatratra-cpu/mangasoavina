@@ -18,6 +18,7 @@
     {% endfor %}
     </tbody>
   </table></div>
+  {% if ctx.peut_verifier_famille() %}
   <p class="aide">{{ ctx.tr.t("questionnaire-verification-aide") }}</p>
   <form method="post" action="/familles/{{ famille_id }}/verifier">
     <div class="actions">
@@ -26,5 +27,12 @@
       <a class="bouton secondaire" href="/familles/{{ famille_id }}">{{ ctx.tr.t("questionnaire-voir-fiche") }}</a>
     </div>
   </form>
+  {% else %}
+  {% if !verifiee %}<p class="aide">{{ ctx.tr.t("questionnaire-fin-sans-verification-aide") }}</p>{% endif %}
+  <div class="actions">
+    <a class="bouton" href="/familles/{{ famille_id }}">{{ ctx.tr.t("questionnaire-terminer-sans-verification") }}</a>
+    <a class="bouton secondaire" href="/recensement/{{ famille_id }}/autres">{{ ctx.tr.t("questionnaire-ajouter-oubli") }}</a>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

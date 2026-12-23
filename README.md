@@ -25,7 +25,7 @@ installable comme application (PWA). Voir le document d'architecture du projet.
   un seul chef et un seul conjoint par famille (un décès ou un départ libère le rôle),
   détection des doublons (nom sans accents + date de naissance), rattachement d'une personne déjà
   enregistrée à un nouveau foyer (l'enfant qui se marie garde ses sacrements), déménagement
-  historisé vers un autre APV, décès / départ, marquage « famille vérifiée », verrou optimiste
+  historisé vers un autre APV, décès / départ, marquage « famille vérifiée » (sauf par le responsable d'APV), verrou optimiste
   (une fiche modifiée entre-temps n'est jamais écrasée).
 - **Identification des familles** : chaque famille reçoit un numéro formé du numéro de son APV et de son
   numéro d'ordre dans l'APV (`APV 201-001`), attribué automatiquement dès que l'APV a un numéro. Sa fiche affiche
