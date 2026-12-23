@@ -146,6 +146,15 @@ impl Utilisateur {
         )
     }
 
+    /// Numéro, QR code et carte à imprimer de la famille : réservés à
+    /// l'équipe de la paroisse, pas aux responsables de quartier ou d'APV.
+    pub fn peut_voir_carte_famille(&self) -> bool {
+        !matches!(
+            self.role,
+            RoleUtilisateur::RespQuartier | RoleUtilisateur::RespApv
+        )
+    }
+
     pub fn exiger(&self, autorise: bool) -> Resultat<()> {
         if autorise {
             Ok(())

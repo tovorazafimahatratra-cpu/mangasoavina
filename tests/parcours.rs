@@ -1303,11 +1303,20 @@ async fn qr_code_d_identification_de_la_famille(pool: PgPool) {
     let mut resp = Client::new(&pool);
     resp.connexion("resp1").await;
     assert_eq!(resp.get("/f/401-001").await.statut, StatusCode::NOT_FOUND);
-    assert_eq!(
-        resp.get(&format!("/familles/{f3}/carte")).await.statut,
-        StatusCode::NOT_FOUND
-    );
     assert_eq!(resp.get("/f/201-001").await.statut, StatusCode::SEE_OTHER);
+
+    // Responsable de quartier : ni numéro, ni QR code, ni carte à imprimer.
+    let r = resp.get(&format!("/familles/{f1}")).await;
+    assert_eq!(r.statut, StatusCode::OK);
+    assert!(!r.corps.contains("APV 201-001") && !r.corps.contains("<svg"));
+    assert!(!r.corps.contains("/carte"));
+    assert!(!resp.get("/familles").await.corps.contains("APV 201-001"));
+    for f in [f1, f3] {
+        assert_eq!(
+            resp.get(&format!("/familles/{f}/carte")).await.statut,
+            StatusCode::FORBIDDEN
+        );
+    }
 }
 
 #[sqlx::test(migrator = "mangasoavina::MIGRATOR")]

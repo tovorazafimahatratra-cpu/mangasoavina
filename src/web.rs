@@ -57,6 +57,12 @@ impl Ctx {
             .is_some_and(|u| u.peut_voir_statistiques())
     }
 
+    pub fn peut_voir_carte_famille(&self) -> bool {
+        self.utilisateur
+            .as_ref()
+            .is_some_and(|u| u.peut_voir_carte_famille())
+    }
+
     pub fn peut_gerer_doublons_famille(&self) -> bool {
         self.utilisateur
             .as_ref()
