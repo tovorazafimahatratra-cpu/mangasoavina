@@ -23,9 +23,12 @@ use crate::AppState;
 use crate::audit::tracer;
 use crate::auth::Utilisateur;
 use crate::erreur::{AppError, Resultat};
-use crate::familles::{Famille, Membre, charger_famille, membres_famille};
+use crate::familles::{
+    Famille, Membre, charger_famille, erreur_role_pris, membres_famille, roles_libres,
+    roles_occupes,
+};
 use crate::i18n::Tr;
-use crate::modele::RoleFamille;
+use crate::modele::{RoleFamille, StatutPersonne};
 use crate::personnes::role_famille;
 use crate::web::{Ctx, html, uuid};
 
@@ -109,7 +112,7 @@ pub async fn familles_semblables(
                   (SELECT p.nom || coalesce(' ' || p.prenoms, '')
                      FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                     WHERE af.famille_id = f.id AND af.fin IS NULL AND af.role = 'chef'
-                    ORDER BY af.debut LIMIT 1) AS chef,
+                    ORDER BY p.statut IN ('decede', 'parti'), af.debut LIMIT 1) AS chef,
                   (SELECT count(*)
                      FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                     WHERE af.famille_id = f.id AND af.fin IS NULL AND p.statut = 'actif') AS membres,
@@ -271,9 +274,9 @@ pub async fn paires(pool: &PgPool) -> Resultat<Vec<Paire>> {
                 fa.id AS a_id, fa.nom_usuel AS a_nom, fa.apv_nom AS a_apv, fa.apv_numero AS a_apv_numero, fa.numero AS a_numero,
                 fb.id AS b_id, fb.nom_usuel AS b_nom, fb.apv_nom AS b_apv, fb.apv_numero AS b_apv_numero, fb.numero AS b_numero,
                 (SELECT pe.nom || coalesce(' ' || pe.prenoms, '') FROM appartenance_famille af JOIN personne pe ON pe.id = af.personne_id
-                  WHERE af.famille_id = fa.id AND af.fin IS NULL AND af.role = 'chef' ORDER BY af.debut LIMIT 1) AS a_chef,
+                  WHERE af.famille_id = fa.id AND af.fin IS NULL AND af.role = 'chef' ORDER BY pe.statut IN ('decede', 'parti'), af.debut LIMIT 1) AS a_chef,
                 (SELECT pe.nom || coalesce(' ' || pe.prenoms, '') FROM appartenance_famille af JOIN personne pe ON pe.id = af.personne_id
-                  WHERE af.famille_id = fb.id AND af.fin IS NULL AND af.role = 'chef' ORDER BY af.debut LIMIT 1) AS b_chef,
+                  WHERE af.famille_id = fb.id AND af.fin IS NULL AND af.role = 'chef' ORDER BY pe.statut IN ('decede', 'parti'), af.debut LIMIT 1) AS b_chef,
                 (SELECT count(*) FROM appartenance_famille af JOIN personne pe ON pe.id = af.personne_id
                   WHERE af.famille_id = fa.id AND af.fin IS NULL AND pe.statut = 'actif') AS a_membres,
                 (SELECT count(*) FROM appartenance_famille af JOIN personne pe ON pe.id = af.personne_id
@@ -383,7 +386,7 @@ struct PageFusion {
     retirer: Famille,
     membres_garder: Vec<Membre>,
     lignes: Vec<LigneFusion>,
-    roles: &'static [RoleFamille],
+    roles: Vec<RoleFamille>,
     erreurs: Vec<String>,
 }
 
@@ -436,10 +439,13 @@ async fn correspondances(
 /// Rôle proposé à un membre ajouté : le sien, sauf si la famille conservée
 /// a déjà un chef (ou un conjoint) ; il devient alors « autre parent ».
 fn role_propose(role: RoleFamille, membres_garder: &[Membre]) -> RoleFamille {
-    let occupe = membres_garder.iter().any(|m| m.role == role);
-    match role {
-        RoleFamille::Chef | RoleFamille::Conjoint if occupe => RoleFamille::AutreParent,
-        r => r,
+    let occupe = membres_garder
+        .iter()
+        .any(|m| m.role == role && m.statut.occupe_son_role());
+    if role.unique() && occupe {
+        RoleFamille::AutreParent
+    } else {
+        role
     }
 }
 
@@ -465,9 +471,12 @@ async fn rendre_fusion(
                 Some(c) => (
                     c.get(&format!("m_{id}"))
                         .and_then(|v| Uuid::parse_str(v).ok()),
-                    c.get(&format!("r_{id}"))
-                        .and_then(|r| role_famille(r))
-                        .unwrap_or(m.role),
+                    role_propose(
+                        c.get(&format!("r_{id}"))
+                            .and_then(|r| role_famille(r))
+                            .unwrap_or(m.role),
+                        &membres_garder,
+                    ),
                 ),
                 None => (
                     auto.get(&id).copied(),
@@ -487,7 +496,7 @@ async fn rendre_fusion(
         retirer: f_retirer,
         membres_garder,
         lignes,
-        roles: RoleFamille::TOUS,
+        roles: roles_libres(&roles_occupes(&etat.pool, garder, None).await?),
         erreurs,
     })
 }
@@ -557,8 +566,10 @@ pub async fn fusionner(
     .await?
     .into_iter()
     .collect();
-    let membres_retirer: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT personne_id FROM appartenance_famille WHERE famille_id = $1 AND fin IS NULL ORDER BY debut, personne_id",
+    let membres_retirer: Vec<(Uuid, StatutPersonne)> = sqlx::query_as(
+        "SELECT af.personne_id, p.statut
+           FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
+          WHERE af.famille_id = $1 AND af.fin IS NULL ORDER BY af.debut, af.personne_id",
     )
     .bind(retirer)
     .fetch_all(&mut *tx)
@@ -569,10 +580,19 @@ pub async fn fusionner(
     let mut fusions: Vec<(Uuid, Uuid)> = vec![];
     let mut ajouts: Vec<(Uuid, RoleFamille)> = vec![];
     let mut deja_choisies = HashSet::new();
-    for p in &membres_retirer {
+    // Un seul chef et un seul conjoint dans la famille réunie.
+    let mut occupes = roles_occupes(&mut *tx, garder, None).await?;
+    for (p, statut) in &membres_retirer {
         match champ(&format!("m_{p}")) {
             "" | "nouveau" => match role_famille(champ(&format!("r_{p}"))) {
-                Some(r) => ajouts.push((*p, r)),
+                Some(r) => {
+                    if occupes.contains(&r) {
+                        erreurs.push(erreur_role_pris(&tr, r));
+                    } else if r.unique() && statut.occupe_son_role() {
+                        occupes.push(r);
+                    }
+                    ajouts.push((*p, r));
+                }
                 None => erreurs.push(tr.t("erreur-role-requis")),
             },
             v => {
@@ -764,5 +784,9 @@ mod tests {
         assert!(role_propose(RoleFamille::Conjoint, &garder) == RoleFamille::Conjoint);
         assert!(role_propose(RoleFamille::Enfant, &garder) == RoleFamille::Enfant);
         assert!(role_propose(RoleFamille::Chef, &[]) == RoleFamille::Chef);
+        // Un chef décédé ne tient plus le rôle.
+        let mut decede = membre(RoleFamille::Chef);
+        decede.statut = StatutPersonne::Decede;
+        assert!(role_propose(RoleFamille::Chef, &[decede]) == RoleFamille::Chef);
     }
 }

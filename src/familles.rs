@@ -101,7 +101,7 @@ pub async fn liste(
                 (SELECT p.nom || coalesce(' ' || p.prenoms, '')
                    FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                   WHERE af.famille_id = f.id AND af.fin IS NULL AND af.role = 'chef'
-                  ORDER BY af.debut LIMIT 1) AS chef,
+                  ORDER BY p.statut IN ('decede', 'parti'), af.debut LIMIT 1) AS chef,
                 (SELECT count(*)
                    FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
                   WHERE af.famille_id = f.id AND af.fin IS NULL AND p.statut = 'actif') AS membres
@@ -263,6 +263,64 @@ pub async fn membres_famille(pool: &sqlx::PgPool, id: Uuid) -> Resultat<Vec<Memb
     .bind(id)
     .fetch_all(pool)
     .await?)
+}
+
+/// Rôles uniques (chef, conjoint) déjà tenus dans une famille par un membre
+/// actuel, ni décédé ni parti. `sauf` : personne à ignorer.
+pub async fn roles_occupes(
+    ex: impl sqlx::PgExecutor<'_>,
+    famille_id: Uuid,
+    sauf: Option<Uuid>,
+) -> Resultat<Vec<RoleFamille>> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT af.role
+           FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
+          WHERE af.famille_id = $1 AND af.fin IS NULL AND af.role IN ('chef', 'conjoint')
+            AND p.statut NOT IN ('decede', 'parti')
+            AND ($2::uuid IS NULL OR p.id <> $2)",
+    )
+    .bind(famille_id)
+    .bind(sauf)
+    .fetch_all(ex)
+    .await?)
+}
+
+/// Rôles encore proposables dans une famille.
+pub fn roles_libres(occupes: &[RoleFamille]) -> Vec<RoleFamille> {
+    RoleFamille::TOUS
+        .iter()
+        .copied()
+        .filter(|r| !occupes.contains(r))
+        .collect()
+}
+
+/// Vérifie, juste avant l'écriture, que la personne peut tenir ce rôle. La
+/// famille reste verrouillée jusqu'à la fin de la transaction : deux
+/// saisies simultanées ne peuvent pas créer deux chefs ou deux conjoints.
+pub async fn role_disponible(
+    tx: &mut sqlx::PgConnection,
+    famille_id: Uuid,
+    role: RoleFamille,
+    sauf: Option<Uuid>,
+) -> Resultat<bool> {
+    if !role.unique() {
+        return Ok(true);
+    }
+    sqlx::query("SELECT 1 FROM famille WHERE id = $1 FOR UPDATE")
+        .bind(famille_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(!roles_occupes(&mut *tx, famille_id, sauf)
+        .await?
+        .contains(&role))
+}
+
+/// Message affiché quand un rôle unique est déjà tenu.
+pub fn erreur_role_pris(tr: &crate::i18n::Tr, role: RoleFamille) -> String {
+    tr.t(match role {
+        RoleFamille::Chef => "erreur-chef-existant",
+        _ => "erreur-conjoint-existant",
+    })
 }
 
 #[derive(sqlx::FromRow)]

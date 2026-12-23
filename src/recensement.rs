@@ -17,7 +17,7 @@ use crate::audit::tracer;
 use crate::auth::Utilisateur;
 use crate::doublons::{FamilleSemblable, NouvelleFamille, controler_creation};
 use crate::erreur::{AppError, Resultat};
-use crate::familles::{Membre, membres_famille};
+use crate::familles::{Membre, erreur_role_pris, membres_famille, role_disponible, roles_occupes};
 use crate::modele::{ApvAvecQuartier, RoleFamille, Sexe};
 use crate::perimetre::{apvs_visibles, verifier_apv, verifier_famille};
 use crate::personnes::{
@@ -247,7 +247,7 @@ async fn chef(
                    AND s.sacrement_code IN ('mariage', 'mariage_disparite') ORDER BY s.cree_le LIMIT 1)
          FROM appartenance_famille af JOIN personne p ON p.id = af.personne_id
          WHERE af.famille_id = $1 AND af.fin IS NULL AND af.role = 'chef'
-         ORDER BY af.debut LIMIT 1",
+         ORDER BY p.statut IN ('decede', 'parti'), af.debut LIMIT 1",
     )
     .bind(famille_id)
     .fetch_optional(&etat.pool)
@@ -306,16 +306,12 @@ pub async fn page_etape(
     u.exiger(u.peut_ecrire_recensement())?;
     verifier_famille(&etat.pool, &u, id).await?;
     let etape = etape_de(&etape)?;
-    if etape == Etape::Conjoint {
-        let existe: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM appartenance_famille WHERE famille_id = $1 AND fin IS NULL AND role = 'conjoint')",
-        )
-        .bind(id)
-        .fetch_one(&etat.pool)
-        .await?;
-        if existe {
-            return Ok(Redirect::to(&format!("/recensement/{id}/enfants")).into_response());
-        }
+    if etape == Etape::Conjoint
+        && roles_occupes(&etat.pool, id, None)
+            .await?
+            .contains(&RoleFamille::Conjoint)
+    {
+        return Ok(Redirect::to(&format!("/recensement/{id}/enfants")).into_response());
     }
     let form = form_initial(&etat, id, etape).await?;
     Contexte {
@@ -505,6 +501,11 @@ pub async fn enregistrer_etape(
         Err((erreurs, doublons)) => return cx.rendre(form, erreurs, doublons, vec![]).await,
     };
     let mut tx = etat.pool.begin().await?;
+    if !role_disponible(&mut tx, id, role, None).await? {
+        drop(tx);
+        let erreurs = vec![erreur_role_pris(&u.tr(), role)];
+        return cx.rendre(form, erreurs, vec![], vec![]).await;
+    }
     let organisations = crate::organisations::cochees(&form.autres);
     inserer_personne(&mut tx, &u, &saisie, id, role, &sacrements, &organisations).await?;
     tx.commit().await?;
