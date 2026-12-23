@@ -1820,6 +1820,11 @@ async fn nombre_familles(pool: &PgPool) -> i64 {
 #[sqlx::test(migrator = "mangasoavina::MIGRATOR")]
 async fn famille_semblable_signalee_avant_creation(pool: PgPool) {
     let t = preparer(&pool).await;
+    sqlx::query("UPDATE apv SET numero = 201 WHERE id = $1")
+        .bind(t.apv1)
+        .execute(&pool)
+        .await
+        .unwrap();
     let mut admin = Client::new(&pool);
     admin.connexion("admin").await;
     let r = poster_chef(
@@ -1846,6 +1851,8 @@ async fn famille_semblable_signalee_avant_creation(pool: PgPool) {
         assert!(r.corps.contains("RAKOTO Jean"));
         assert!(r.corps.contains("anarana mitovitovy"));
         assert!(!r.corps.contains(r#"name="confirmer_famille""#));
+        // Pas de numéro de famille pour un responsable.
+        assert!(!r.corps.contains("APV 201-001"));
     }
     assert_eq!(nombre_familles(&pool).await, 1);
 
@@ -1868,6 +1875,7 @@ async fn famille_semblable_signalee_avant_creation(pool: PgPool) {
     let r = poster_chef(&mut admin, t.apv2, "Rakoto", "Jean", "1975-03-02", "", &[]).await;
     assert_eq!(r.statut, StatusCode::OK);
     assert!(r.corps.contains("même chef de famille ou conjoint"));
+    assert!(r.corps.contains("APV 201-001"));
     assert!(r.corps.contains(r#"name="confirmer_doublon""#));
     assert!(r.corps.contains(r#"name="confirmer_famille""#));
 
