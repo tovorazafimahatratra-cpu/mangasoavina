@@ -7,6 +7,9 @@
 <h1>{{ personne.nom_complet() }}
   {% if personne.statut.code() != "actif" %}<span class="pastille alerte">{{ ctx.tr.statut(personne.statut) }}</span>{% endif %}
 </h1>
+{% if !erreurs.is_empty() %}
+<div class="erreurs" role="alert"><ul>{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
 <div class="carte">
   <p>{{ ctx.tr.sexe(personne.sexe) }}
     {% if personne.date_naissance.is_some() %} · {{ ctx.tr.t("personne-nee-le") }} {{ ctx.tr.date(personne.date_naissance) }}{% endif %}

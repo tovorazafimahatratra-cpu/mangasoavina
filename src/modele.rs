@@ -36,6 +36,10 @@ impl StatutPersonne {
             StatutPersonne::Inconnu => "inconnu",
         }
     }
+    /// Une personne décédée ou partie n'occupe plus son rôle dans la famille.
+    pub fn occupe_son_role(self) -> bool {
+        matches!(self, StatutPersonne::Actif | StatutPersonne::Inconnu)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type, Deserialize)]
@@ -65,6 +69,10 @@ impl RoleFamille {
             RoleFamille::AutreParent => "autre_parent",
             RoleFamille::ACharge => "a_charge",
         }
+    }
+    /// Rôle tenu par une seule personne à la fois dans une famille.
+    pub fn unique(self) -> bool {
+        matches!(self, RoleFamille::Chef | RoleFamille::Conjoint)
     }
 }
 
