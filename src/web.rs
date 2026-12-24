@@ -51,6 +51,11 @@ impl Ctx {
             .is_some_and(|u| u.peut_ecrire_sacrements())
     }
 
+    pub fn peut_verifier_famille(&self) -> bool {
+        self.utilisateur
+            .as_ref()
+            .is_some_and(|u| u.peut_verifier_famille())
+    }
     pub fn peut_voir_statistiques(&self) -> bool {
         self.utilisateur
             .as_ref()

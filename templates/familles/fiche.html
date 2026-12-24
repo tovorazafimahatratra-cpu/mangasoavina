@@ -27,9 +27,11 @@
   {% if ctx.peut_ecrire_recensement() %}
   <div class="actions">
     <a class="bouton secondaire" href="/familles/{{ famille.id }}/modifier">{{ ctx.tr.t("action-modifier") }}</a>
+    {% if ctx.peut_verifier_famille() %}
     <form method="post" action="/familles/{{ famille.id }}/verifier">
       <button class="bouton secondaire">{{ ctx.tr.t("famille-marquer-verifiee") }}</button>
     </form>
+    {% endif %}
   </div>
   {% endif %}
 </div>

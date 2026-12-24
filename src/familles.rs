@@ -602,7 +602,7 @@ pub async fn verifier(
     u: Utilisateur,
     Path(id): Path<Uuid>,
 ) -> Resultat<Response> {
-    u.exiger(u.peut_ecrire_recensement())?;
+    u.exiger(u.peut_verifier_famille())?;
     verifier_famille(&etat.pool, &u, id).await?;
     let mut tx = etat.pool.begin().await?;
     sqlx::query("UPDATE famille SET verifiee_le = current_date, modifie_le = now(), version = version + 1 WHERE id = $1")

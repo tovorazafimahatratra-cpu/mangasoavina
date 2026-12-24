@@ -529,6 +529,7 @@ struct PageFin {
     famille_id: Uuid,
     famille_nom: String,
     lieu: String,
+    verifiee: bool,
     membres: Vec<Membre>,
 }
 
@@ -539,8 +540,9 @@ pub async fn page_fin(
 ) -> Resultat<Response> {
     u.exiger(u.peut_ecrire_recensement())?;
     verifier_famille(&etat.pool, &u, id).await?;
-    let (famille_nom, lieu): (String, String) = sqlx::query_as(
-        "SELECT f.nom_usuel, q.nom || ' / ' || a.nom || coalesce(' · ' || f.repere_adresse, '')
+    let (famille_nom, lieu, verifiee): (String, String, bool) = sqlx::query_as(
+        "SELECT f.nom_usuel, q.nom || ' / ' || a.nom || coalesce(' · ' || f.repere_adresse, ''),
+                f.verifiee_le IS NOT NULL
          FROM famille f
          JOIN famille_apv fa ON fa.famille_id = f.id AND fa.fin IS NULL
          JOIN apv a ON a.id = fa.apv_id JOIN quartier q ON q.id = a.quartier_id
@@ -561,6 +563,7 @@ pub async fn page_fin(
         famille_id: id,
         famille_nom,
         lieu,
+        verifiee,
         membres,
     })
 }
